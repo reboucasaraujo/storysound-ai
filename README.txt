@@ -1,0 +1,3 @@
+StorySound AI v0.1
+Publique todos os arquivos juntos em hospedagem estática HTTPS (por exemplo GitHub Pages ou CasaOS com proxy HTTPS). Abra a URL no Chrome Android, menu > Adicionar à tela inicial / Instalar aplicativo. Não abra index.html diretamente do ZIP para instalar. Para teste local no computador: python -m http.server 8000 e http://localhost:8000.
+Reconhecimento depende do Chrome e do serviço de voz, possivelmente online. Motor heurístico em português; efeitos sintetizados, não gravações realistas. Não há armazenamento de transcrições no aplicativo. O provedor de voz pode processar áudio externamente. Teste de texto funciona sem microfone. A instalação e reconhecimento no Samsung ainda não foram validados.
