@@ -1,4 +1,4 @@
-StorySound AI v0.4.0
+StorySound AI v0.4.1
 
 O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
 
@@ -45,3 +45,5 @@ No modo Imersiva, alguns gatilhos claros podem tocar antes da transcrição fina
 Teste de captação da v0.4
 
 Use Teste guiado de captação e repita a passagem perto do aparelho, na posição normal de leitura com chuva e na mesma posição sem ambiente. Mantenha intensidade, volume e redução durante a fala iguais nas três rodadas. O diagnóstico identifica as etapas e pode ser copiado pelo botão Copiar diagnóstico. O texto fica na página até o app recarregar. A exportação copia o histórico visível para a área de transferência, para que o usuário possa escolher onde colar.
+
+A v0.4.1 usa um rangido de porta mais longo e agudo, mantendo o nível de referência dos demais efeitos.
