@@ -1,4 +1,13 @@
-const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=false,speechDetected=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=false,speechDetected=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR = typeof window.SpeechRecognition === 'function'
+  ? window.SpeechRecognition : window.webkitSpeechRecognition;
+const voiceAvailable = typeof SR === 'function';
+const voiceUnavailable = 'A leitura por voz está indisponível neste navegador. No Android, abra o app no Google Chrome. Os testes sem microfone continuam disponíveis.';
+const recognitionErrors = {
+  'not-allowed': 'O navegador bloqueou o microfone. Permita o acesso ao microfone para este site e tente novamente.',
+  'service-not-allowed': 'O navegador não liberou o reconhecimento de voz. No Android, tente abrir o app no Google Chrome.',
+  'audio-capture': 'O microfone está indisponível. Verifique se ele está conectado e se outro app está usando o áudio.',
+  network: 'O reconhecimento de voz perdeu a conexão. Confira a internet e tente novamente.'
+};
 const ambientSpeechGain = 0.22;
 const captureStages = {
   close: 'Perto da boca',
@@ -470,9 +479,9 @@ const captureButton = $('capture-start');
 const captureStatus = $('capture-status');
 
 function syncCaptureControls(busy = false) {
-  $('start').disabled = busy;
-  captureSelect.disabled = busy || active;
-  captureButton.disabled = busy || (active && !captureStage);
+  $('start').disabled = busy || !voiceAvailable;
+  captureSelect.disabled = busy || active || !voiceAvailable;
+  captureButton.disabled = busy || !voiceAvailable || (active && !captureStage);
   captureButton.textContent = active && captureStage ? 'Encerrar etapa' : 'Iniciar etapa';
 }
 
@@ -485,7 +494,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.4.2\n' + history.trimEnd();
+  const report = 'StorySound AI v0.4.3\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -524,12 +533,7 @@ async function startReading(stage = '') {
     session.abort();
     return;
   }
-  if (!SR) {
-    const message = 'Reconhecimento indisponível. Use Chrome Android ou o teste de texto.';
-    $('status').textContent = message;
-    if (stage) captureStatus.textContent = message;
-    return;
-  }
+  if (!voiceAvailable) return;
   const withRain = stage === 'close' || stage === 'usual';
   if (withRain && (!$('ambient').checked || Number($('ambient-volume').value) === 0)) {
     captureStatus.textContent = 'Ligue a ambientação e deixe o volume acima de zero para a etapa com chuva.';
@@ -582,8 +586,8 @@ async function startReading(stage = '') {
     session.onerror = event => {
       if (rec !== session) return;
       log('Microfone: ' + event.error);
-      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
-        finishReading('Erro: ' + event.error);
+      if (Object.hasOwn(recognitionErrors, event.error)) {
+        finishReading(recognitionErrors[event.error]);
       }
     };
     session.onend = () => {
@@ -622,4 +626,9 @@ async function startReading(stage = '') {
 
 $('start').onclick = () => startReading();
 captureButton.onclick = () => startReading(captureSelect.value);
+syncCaptureControls();
+if (!voiceAvailable) {
+  $('status').textContent = voiceUnavailable;
+  captureStatus.textContent = voiceUnavailable;
+}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false});$('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true}};if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>log('Cache offline indisponível'));

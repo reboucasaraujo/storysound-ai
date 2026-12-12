@@ -1,4 +1,4 @@
-StorySound AI v0.4.2
+StorySound AI v0.4.3
 
 O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
 
@@ -49,3 +49,5 @@ Use Teste guiado de captação e repita a passagem perto do aparelho, na posiç�
 A v0.4.1 usa um rangido de porta mais longo e agudo, mantendo o nível de referência dos demais efeitos.
 
 Na v0.4.2, a Imersiva aplica o limite a efeitos agendados juntos. Eles não esgotam uma transcrição longa quando chegam em momentos diferentes. A variante final “o lobo e vou” pode acionar o uivo. O diagnóstico do teste guiado informa quando só foi transcrito “o lobo”.
+
+A v0.4.3 habilita a leitura e o teste guiado de acordo com a API de voz disponível no navegador. O Chrome no Android é a referência de teste. Se a API não estiver disponível, a página informa isso junto aos controles de voz e mantém Comparar os sons e Teste sem microfone acessíveis.
