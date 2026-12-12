@@ -1,15 +1,41 @@
-const $=id=>document.getElementById(id);let ctx,master,rec,active=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=false,speechDetected=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const ambientSpeechGain = 0.22;
+
+function ambientVolume() {
+  return Number($('ambient-volume').value) / 100 * 0.5 * (speechDetected ? ambientSpeechGain : 1);
+}
+
+function setBusVolume(bus, value, timeConstant) {
+  const now = ctx.currentTime;
+  bus.gain.cancelScheduledValues(now);
+  bus.gain.setTargetAtTime(value, now, timeConstant);
+}
+
+function setSpeechDetected(detected) {
+  if (speechDetected === detected) return;
+  speechDetected = detected;
+  if (ambientBus) setBusVolume(ambientBus, ambientVolume(), detected ? 0.025 : 0.18);
+}
+
 function audio() {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.connect(ctx.destination);
+    ambientBus = ctx.createGain();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -8;
+    compressor.knee.value = 6;
+    compressor.ratio.value = 8;
+    master.connect(compressor);
+    ambientBus.connect(compressor);
+    compressor.connect(ctx.destination);
+    master.gain.value = Number($('volume').value) / 100 * 0.95;
+    ambientBus.gain.value = ambientVolume();
   }
-  master.gain.value = +$('volume').value / 100 * 0.55;
   return ctx.resume();
 }
 function log(s){$('log').textContent=(new Date().toLocaleTimeString()+' — '+s+'\n'+$('log').textContent).slice(0,5000)}
-function noise(seconds,filter=1200,level=.3,loop=false){let b=ctx.createBuffer(1,ctx.sampleRate*seconds,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=b;n.loop=loop;f.type='lowpass';f.frequency.value=filter;g.gain.value=level;n.connect(f).connect(g).connect(master);n.start();if(!loop){g.gain.setTargetAtTime(0,ctx.currentTime+seconds*.65,.12);n.stop(ctx.currentTime+seconds)}return {n,g}}
+function noise(seconds,filter=1200,level=.3,loop=false){let b=ctx.createBuffer(1,ctx.sampleRate*seconds,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=b;n.loop=loop;f.type='lowpass';f.frequency.value=filter;g.gain.value=level;n.connect(f).connect(g).connect(loop ? ambientBus : master);n.start();if(!loop){g.gain.setTargetAtTime(0,ctx.currentTime+seconds*.65,.12);n.stop(ctx.currentTime+seconds)}return {n,g}}
 function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(level,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur)}
 const recordingLevels = { latido: 1, uivo: 0.62, batidas: 0.92, chuva: 0.48 };
 const recordings = new Map();
@@ -57,7 +83,7 @@ function playRecording(name, loop = false) {
   n.loop = loop;
   g.gain.setValueAtTime(loop ? 0 : recordingLevels[name], start);
   if (loop) g.gain.linearRampToValueAtTime(recordingLevels[name], start + 0.4);
-  n.connect(g).connect(master);
+  n.connect(g).connect(loop ? ambientBus : master);
   if (!loop) playingEffects.add(n);
   n.onended = () => {
     playingEffects.delete(n);
@@ -98,17 +124,17 @@ function ambience(name) {
   log('Ambiente: ' + name);
 }
 
-const rules=[['latido',/\b(latiu|latiram|latindo|latido)\b/],['uivo',/\b(uivou|uivando|uivo)\b/],['passaros',/\b(cantaram|piaram|piou|chilrearam)\b/],['batidas',/bateu na porta|batidas na porta/],['trovao',/trovejou|trov[aã]o|trovões/],['porta',/porta (rangeu|se abriu|abriu)/],['gato',/miou|miando/],['sino',/sino (tocou|soou)|badaladas/],['passos',/passos|caminhou|correu/],['agua',/mergulhou|espirrou água/],['vento',/vento soprou|ventania/],['cavalo',/galopou|galopando/],['risada',/gargalhou|deu uma risada/]];
+const rules=[['latido',/\b(latiu|latiram|latindo|latido|começ(?:ou|aram) a latir)\b/],['uivo',/\b(uivou|uivaram|uivando|uivo|começ(?:ou|aram) a uivar)\b/],['passaros',/\b(cantaram|piaram|piou|chilrearam)\b/],['batidas',/\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],['trovao',/trovejou|trov[aã]o|trovões/],['porta',/porta (rangeu|se abriu|abriu)/],['gato',/miou|miando/],['sino',/sino (tocou|soou)|badaladas/],['passos',/passos|caminhou|correu/],['agua',/mergulhou|espirrou água/],['vento',/vento soprou|ventania/],['cavalo',/galopou|galopando/],['risada',/gargalhou|deu uma risada/]];
 function process(text, receivedAt) {
   $('transcript').textContent = text;
   let count = 0;
   for (const clause of text.toLowerCase().split(/[.!?;,]+|\bmas\b/)) {
-    if (/chuva (parou|cessou)|parou de chover|vento parou|saiu do mar/.test(clause)) {
+    if (/\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/.test(clause)) continue;
+    if (/chuva (parou|cessou|passou)|parou de chover|vento parou|saiu do mar/.test(clause)) {
       stopAmbient();
       continue;
     }
-    if (/\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/.test(clause)) continue;
-    if (/chuva começou|começou a chover|chovia|chuva caía/.test(clause)) ambience('chuva');
+    if (/chuva começou|começou a chover|chovia|chuva caía|estava chovendo/.test(clause)) ambience('chuva');
     else if (/ondas do mar|à beira do mar/.test(clause)) ambience('mar');
     else if (/vento soprava/.test(clause)) ambience('vento');
 
@@ -140,7 +166,11 @@ function process(text, receivedAt) {
 
 $('volume').oninput = () => {
   $('v').textContent = $('volume').value + '%';
-  if (master) master.gain.value = +$('volume').value / 100 * 0.55;
+  if (master) setBusVolume(master, Number($('volume').value) / 100 * 0.95, 0.02);
+};
+$('ambient-volume').oninput = () => {
+  $('ambient-level').textContent = $('ambient-volume').value + '%';
+  if (ambientBus) setBusVolume(ambientBus, ambientVolume(), 0.02);
 };
 $('ambient').onchange = () => { if (!$('ambient').checked) stopAmbient(); };
 $('silence').onclick = () => {
@@ -148,6 +178,8 @@ $('silence').onclick = () => {
   stopAmbient();
   $('volume').value = 0;
   $('volume').oninput();
+  $('ambient-volume').value = 0;
+  $('ambient-volume').oninput();
 };
 $('test').onclick = async () => {
   const button = $('test');
@@ -168,6 +200,7 @@ $('test').onclick = async () => {
 function finishReading(status) {
   active = false;
   rec = null;
+  setSpeechDetected(false);
   stopRecordedEffects();
   stopAmbient();
   $('start').textContent = '🎙 Iniciar leitura';
@@ -195,6 +228,8 @@ $('start').onclick = async () => {
     session.lang = 'pt-BR';
     session.continuous = true;
     session.interimResults = true;
+    session.onspeechstart = () => { if (rec === session) setSpeechDetected(true); };
+    session.onspeechend = () => { if (rec === session) setSpeechDetected(false); };
     session.onresult = event => {
       if (rec !== session) return;
       const receivedAt = performance.now();
@@ -213,6 +248,7 @@ $('start').onclick = async () => {
     };
     session.onend = () => {
       if (rec !== session) return;
+      setSpeechDetected(false);
       try { session.start(); } catch { finishReading('Sessão encerrada'); }
     };
     session.start();

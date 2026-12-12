@@ -1,8 +1,10 @@
-StorySound AI v0.2.0
+StorySound AI v0.2.1
 
 O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
 
 Nesta versão foram substituídos os efeitos de latido, uivo, batidas e chuva. Os outros efeitos continuam sintetizados. Os créditos e as licenças ficam em audio/creditos.html.
+
+A v0.2.1 tem controles de volume independentes. A ambientação fica mais baixa durante a fala detectada pelo navegador. A captação continua a cargo do Chrome. A redução depende dos eventos de início e fim de fala que o navegador disponibiliza.
 
 Decisões da v0.2
 
