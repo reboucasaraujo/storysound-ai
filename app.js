@@ -38,7 +38,19 @@ function log(s){$('log').textContent=(new Date().toLocaleTimeString()+' — '+s+
 function noise(seconds,filter=1200,level=.3,loop=false){let b=ctx.createBuffer(1,ctx.sampleRate*seconds,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=b;n.loop=loop;f.type='lowpass';f.frequency.value=filter;g.gain.value=level;n.connect(f).connect(g).connect(loop ? ambientBus : master);n.start();if(!loop){g.gain.setTargetAtTime(0,ctx.currentTime+seconds*.65,.12);n.stop(ctx.currentTime+seconds)}return {n,g}}
 function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(level,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur)}
 // The loudest 100 ms of each raw recorded effect is matched to an RMS near 0.23.
-const recordingLevels = { latido: 1.01, uivo: 0.52, batidas: 0.97, chuva: 0.48 };
+const recordingLevels = {
+  latido: 1.01, 'latido-2': 1, uivo: 0.52, batidas: 0.97, 'batidas-2': 1,
+  passos: 1, 'passos-2': 1, porta: 1, passaros: 1, trovao: 1,
+  chuva: 0.48, mar: 0.48
+};
+const alternateRecordings = { latido: 'latido-2', batidas: 'batidas-2', passos: 'passos-2' };
+const lastRecording = new Map();
+const recordedAmbiences = new Set(['chuva', 'mar']);
+const ambientEndRules = {
+  chuva: /chuva (parou|cessou|passou)|parou de chover/,
+  vento: /vento parou/,
+  mar: /saiu do mar|mar ficou para trás/
+};
 const recordings = new Map();
 const playingEffects = new Set();
 let audioPreparation;
@@ -74,7 +86,11 @@ async function prepareAudio() {
 }
 
 function playRecording(name, loop = false) {
-  const buffer = recordings.get(name);
+  const alternate = alternateRecordings[name];
+  const preferred = lastRecording.get(name) === name && alternate ? alternate : name;
+  const fallback = preferred === name ? alternate : name;
+  const selected = recordings.has(preferred) ? preferred : fallback;
+  const buffer = recordings.get(selected);
   if (!buffer) return null;
 
   const n = ctx.createBufferSource();
@@ -82,8 +98,8 @@ function playRecording(name, loop = false) {
   const start = ctx.currentTime;
   n.buffer = buffer;
   n.loop = loop;
-  g.gain.setValueAtTime(loop ? 0 : recordingLevels[name], start);
-  if (loop) g.gain.linearRampToValueAtTime(recordingLevels[name], start + 0.4);
+  g.gain.setValueAtTime(loop ? 0 : recordingLevels[selected], start);
+  if (loop) g.gain.linearRampToValueAtTime(recordingLevels[selected], start + 0.4);
   n.connect(g).connect(loop ? ambientBus : master);
   if (!loop) playingEffects.add(n);
   n.onended = () => {
@@ -92,6 +108,7 @@ function playRecording(name, loop = false) {
     g.disconnect();
   };
   n.start(start);
+  lastRecording.set(name, selected);
   return { n, g };
 }
 
@@ -100,7 +117,14 @@ function stopRecordedEffects() {
   playingEffects.clear();
 }
 
-const sounds={passaros:()=>{for(let i=0;i<5;i++)tone(1500+i*170,2400,.13,i*.19)},trovao:()=>noise(2.2,180,.8),porta:()=>tone(280,75,.7,0,'sawtooth',.15),gato:()=>tone(700,300,.65,0,'triangle'),sino:()=>{tone(880,870,1);tone(1320,1310,.7,0,'sine',.12)},passos:()=>{for(let i=0;i<4;i++)tone(80,40,.1,i*.3,'triangle')},agua:()=>noise(1.2,2300,.35),vento:()=>noise(2,500,.4),cavalo:()=>{for(let i=0;i<6;i++)tone(100,45,.09,i*.16,'triangle')},risada:()=>{for(let i=0;i<4;i++)tone(440,300,.15,i*.2,'triangle')}};
+const sounds = {
+  gato: () => tone(700, 300, 0.65, 0, 'triangle'),
+  sino: () => { tone(880, 870, 1); tone(1320, 1310, 0.7, 0, 'sine', 0.12); },
+  agua: () => noise(1.2, 2300, 0.35),
+  vento: () => noise(2, 500, 0.4),
+  cavalo: () => { for (let i = 0; i < 6; i++) tone(100, 45, 0.09, i * 0.16, 'triangle'); },
+  risada: () => { for (let i = 0; i < 4; i++) tone(440, 300, 0.15, i * 0.2, 'triangle'); }
+};
 function stopAmbient() {
   if (!ambientNode) return;
   const { n, g } = ambientNode;
@@ -115,9 +139,9 @@ function stopAmbient() {
 
 function ambience(name) {
   if (!$('ambient').checked || ambientName === name) return;
-  const next = name === 'chuva'
+  const next = recordedAmbiences.has(name)
     ? playRecording(name, true)
-    : noise(4, name === 'mar' ? 650 : 350, 0.18, true);
+    : noise(4, 350, 0.18, true);
   if (!next) return;
   stopAmbient();
   ambientNode = next;
@@ -131,7 +155,7 @@ function process(text, receivedAt) {
   let count = 0;
   for (const clause of text.toLowerCase().split(/[.!?;,]+|\bmas\b/)) {
     if (/\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/.test(clause)) continue;
-    if (/chuva (parou|cessou|passou)|parou de chover|vento parou|saiu do mar/.test(clause)) {
+    if (ambientEndRules[ambientName]?.test(clause)) {
       stopAmbient();
       continue;
     }
@@ -220,24 +244,25 @@ $('test').onclick = async () => {
 
 const soundPreview = $('sound-preview');
 soundPreview.onclick = async event => {
-  const name = event.target.dataset.sound;
-  if (!Object.hasOwn(recordingLevels, name)) return;
-
+  const button = event.target.closest('button[data-sound]');
+  if (!button) return;
+  const name = button.dataset.sound;
+  const label = button.textContent;
   const status = $('sound-preview-status');
   soundPreview.disabled = true;
   try {
     await prepareAudio();
-    if (name === 'chuva') {
-      if (ambientName === 'chuva') {
+    if (recordedAmbiences.has(name)) {
+      if (ambientName === name) {
         stopAmbient();
-        status.textContent = 'Chuva encerrada.';
+        status.textContent = 'Ambiente encerrado.';
       } else if (!recordings.has(name)) {
         status.textContent = 'Gravação indisponível.';
       } else if (!$('ambient').checked || Number($('ambient-volume').value) === 0) {
-        status.textContent = 'Ative a ambientação e ajuste seu volume para ouvir a chuva.';
+        status.textContent = 'Ative a ambientação e ajuste seu volume para ouvir a gravação.';
       } else {
         ambience(name);
-        status.textContent = 'Chuva ativa. Toque em Chuva novamente para parar.';
+        status.textContent = label + ' em reprodução. Toque novamente para parar.';
       }
       return;
     }
@@ -247,7 +272,7 @@ soundPreview.onclick = async event => {
       return;
     }
     if (!active) stopRecordedEffects();
-    status.textContent = playRecording(name) ? 'Reproduzindo ' + event.target.textContent.toLowerCase() + '.'
+    status.textContent = playRecording(name) ? 'Reproduzindo ' + label.toLowerCase() + '.'
       : 'Gravação indisponível.';
   } catch {
     status.textContent = 'Não foi possível iniciar o áudio.';

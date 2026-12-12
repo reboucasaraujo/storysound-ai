@@ -1,14 +1,14 @@
-StorySound AI v0.2.3
+StorySound AI v0.3.0
 
 O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
 
-Nesta versão foram substituídos os efeitos de latido, uivo, batidas e chuva. Os outros efeitos continuam sintetizados. Os créditos e as licenças ficam em audio/creditos.html.
+A biblioteca da v0.3 inclui gravações de latido, uivo, batidas, chuva, passos, porta rangendo, pássaros, trovão e mar. Os demais sons continuam sintetizados. Latido, batidas e passos alternam entre duas versões disponíveis, no teste e na leitura. Os créditos e as licenças ficam em audio/creditos.html.
 
 A seção Volumes tem um controle para efeitos pontuais e outro para sons ambientes (chuva, mar e vento). A v0.2.2 reduz o nível máximo da ambientação e prioriza a versão atual da página quando há conexão. A ambientação fica mais baixa durante a fala detectada pelo navegador. A captação continua a cargo do Chrome. A redução depende dos eventos de início e fim de fala que o navegador disponibiliza.
 
 Decisões da v0.2
 
-- Os quatro arquivos são WAV mono de 24 kHz. O conjunto tem cerca de 1,2 MB. Hospedar os arquivos junto com o aplicativo evita conexões a outros servidores durante a leitura. WAV preserva a emenda da chuva e mantém a preparação simples para este tamanho de biblioteca.
+- As gravações são WAV mono de 24 kHz. O conjunto da v0.3 tem cerca de 2,7 MB. Hospedar os arquivos junto com o aplicativo evita conexões a outros servidores durante a leitura. WAV preserva a emenda da chuva e mantém a preparação simples para este tamanho de biblioteca.
 - O aplicativo começa a baixar as gravações ao abrir. O botão de leitura prepara os buffers antes de iniciar o microfone. Uma gravação que falhou fica indisponível naquela tentativa, e os outros sons continuam funcionando. O botão pode tentar novamente numa nova sessão. Os gatilhos não esperam downloads durante a leitura.
 - O latido, o uivo e a batida têm a espera silenciosa inicial reduzida. A chuva tem um ciclo de 18,5 segundos com sobreposição na emenda e um volume menor que o dos efeitos pontuais.
 - O diagnóstico mede o tempo entre a entrega da transcrição final e o agendamento de cada efeito pontual. A medida exclui o tempo de reconhecimento de voz e a latência até o alto-falante.
@@ -30,3 +30,7 @@ A v0.2.3 amplia a faixa dos efeitos pontuais até 120%, guarda os dois volumes n
 Ao incluir um efeito pontual, primeiro corte o silêncio antes do ataque. Calcule a maior média quadrática (RMS) em janelas deslizantes de 100 ms, com passos de 10 ms. Use como referência de partida RMS 0,23 após o ganho do efeito e verifique os picos antes de ajustar. Se a gravação não comportar esse ganho sem distorcer, reduza os picos ou escolha outra tomada. Os sons ambientes têm seu próprio nível de referência.
 
 Latido, uivo e batidas ficam entre 0,229 e 0,231 por esse critério. O valor serve como referência técnica. O teste final consiste em alternar as gravações na seção Comparar os sons, com o mesmo volume, no alto-falante do Samsung, e corrigir diferenças percebidas antes de publicar.
+
+Validação adicional da v0.3
+
+Abra Comparar os sons e toque duas vezes em Latido, Batidas e Passos para comparar as duas versões. Alterne Chuva e Mar para testar a troca de ambientes. Experimente “O menino caminhou pela floresta. Os pássaros cantaram. De repente, trovejou. Ele bateu na porta. A porta rangeu. Lá longe, ouviam-se as ondas do mar.” Leia com uma pausa breve entre as frases. No modo Suave, passos continuam desativados durante a leitura.

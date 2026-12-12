@@ -1,9 +1,10 @@
 const CACHE_PREFIX = 'storysound-release-';
-const CACHE = CACHE_PREFIX + '023';
+const CACHE = CACHE_PREFIX + '030';
 const assets = [
-  './', 'index.html', 'app.js?v=023', 'manifest.json', 'icon192.png', 'icon512.png',
-  'audio/latido.wav', 'audio/uivo.wav', 'audio/batidas.wav', 'audio/chuva.wav',
-  'audio/creditos.html'
+  './', 'index.html', 'app.js?v=030', 'manifest.json', 'icon192.png', 'icon512.png',
+  'audio/latido.wav', 'audio/latido-2.wav', 'audio/uivo.wav', 'audio/batidas.wav',
+  'audio/batidas-2.wav', 'audio/passos.wav', 'audio/passos-2.wav', 'audio/porta.wav',
+  'audio/passaros.wav', 'audio/trovao.wav', 'audio/chuva.wav', 'audio/mar.wav', 'audio/creditos.html'
 ];
 
 self.addEventListener('install', event => {
