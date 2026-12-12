@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=fal
 const ambientSpeechGain = 0.22;
 
 function ambientReduced() {
-  return active ? speechDetected : $('simulate-speech').checked;
+  return $('duck-ambient').checked && (active ? speechDetected : $('simulate-speech').checked);
 }
 
 function ambientVolume() {
@@ -56,7 +56,7 @@ function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+d
 // The loudest 100 ms of each raw recorded effect is matched to an RMS near 0.23.
 const recordingLevels = {
   latido: 1.01, 'latido-2': 1, uivo: 0.52, batidas: 0.97, 'batidas-2': 1,
-  passos: 1, 'passos-2': 1, porta: 1, passaros: 1, trovao: 1,
+  passos: 0.72, 'passos-2': 0.72, porta: 1, passaros: 1, trovao: 1,
   chuva: 0.48, mar: 0.62
 };
 const alternateRecordings = { latido: 'latido-2', batidas: 'batidas-2', passos: 'passos-2' };
@@ -116,9 +116,20 @@ function playRecording(name, loop = false) {
   n.loop = loop;
   g.gain.setValueAtTime(loop ? 0 : recordingLevels[selected], start);
   if (loop) g.gain.linearRampToValueAtTime(recordingLevels[selected], start + 0.4);
-  n.connect(g).connect(loop ? ambientBus : master);
+  let softener;
+  if (name === 'passos') {
+    softener = ctx.createBiquadFilter();
+    softener.type = 'highshelf';
+    softener.frequency.value = 2200;
+    softener.gain.value = -7;
+    n.connect(softener).connect(g);
+  } else {
+    n.connect(g);
+  }
+  g.connect(loop ? ambientBus : master);
   if (!loop) playingEffects.add(n);
   n.onended = () => {
+    softener?.disconnect();
     playingEffects.delete(n);
     n.disconnect();
     g.disconnect();
@@ -172,7 +183,7 @@ const rules = [
   ['passaros', /\b(cantaram|piaram|piou|chilrearam)\b|\b(?:pássaros?|passarinhos?)\s+(?:estavam? )?cant(?:ava|avam|ando)\b/],
   ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],
   ['trovao', /trovejou|trov[aã]o|trovões/],
-  ['porta', /porta (rangeu|rangia|se abriu|abriu)/],
+  ['porta', /\bporta (?:rangeu|rangel|rangia|se abriu|abriu)\b/],
   ['gato', /miou|miando/],
   ['sino', /sino (tocou|soou)|badaladas/],
   ['passos', /\b(passos|caminhou|caminhavam?|correu)\b/],
@@ -195,13 +206,82 @@ function matchesEffect(name, rule, clause) {
     (/\b(?:uvou|ivou|i vou|u vou)\b/.test(clause) || /\blobos?\s+e voo\b/.test(clause));
 }
 
-function process(text, receivedAt) {
+const earlyRules = [
+  ['passos', /\b(?:caminhou|caminhavam?) (?:pel[ao]|n[ao]) (?:floresta|bosque|trilha|jardim|corredor)\b/],
+  ['passaros', /\b(?:pássaros?|passarinhos?) (?:cantaram|cantou|piaram|piou|chilrearam)\b/],
+  ['trovao', /\btrovejou\b/],
+  ['porta', /\bporta (?:rangeu|rangel|rangia)\b/],
+  ['batidas', /\b(?:bateu|bateram) (?:na|à) porta\b/],
+  ['latido', /\b(?:cachorr[oa]s?|cã(?:o|es)) (?:latiu|latiram|latia|latiam)\b/],
+  ['uivo', /\blobos? (?:uivou|uivaram|uivava|uivavam)\b/]
+];
+const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b/;
+const earlyConfirmationMs = 180;
+const partialResults = new Map();
+
+function clearPartialResults() {
+  for (const state of partialResults.values()) clearTimeout(state.timer);
+  partialResults.clear();
+}
+
+function earlyCandidates(text) {
+  const names = new Set();
+  for (const clause of text.toLowerCase().split(clauseSeparator)) {
+    if (excludedClause.test(clause) || /^\s*se\b/.test(clause)) continue;
+    const matches = earlyRules.map(([name, rule]) => [name, rule.exec(clause)])
+      .filter(([, match]) => match)
+      .sort((a, b) => a[1].index - b[1].index);
+    for (const [name] of matches) names.add(name);
+  }
+  return names;
+}
+
+function trackPartialResult(index, text) {
+  let state = partialResults.get(index);
+  if (!state) {
+    state = { played: new Set(), since: new Map(), timer: null };
+    partialResults.set(index, state);
+  }
+  clearTimeout(state.timer);
+  const now = performance.now();
+  const candidates = earlyCandidates(text);
+  for (const name of state.since.keys()) {
+    if (!candidates.has(name)) state.since.delete(name);
+  }
+  for (const name of candidates) {
+    if (!state.played.has(name) && !state.since.has(name)) state.since.set(name, now);
+  }
+
+  const flush = () => {
+    state.timer = null;
+    if (!active || $('intensity').value !== 'rich' || !$('effects').checked) return;
+    const now = performance.now();
+    for (const [name, since] of state.since) {
+      if (now - since < earlyConfirmationMs) continue;
+      state.since.delete(name);
+      if (state.played.size >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
+      if (!playRecording(name)) continue;
+      last.set(name, now);
+      state.played.add(name);
+    }
+    schedule();
+  };
+  const schedule = () => {
+    if (!state.since.size || state.played.size >= 3) return;
+    const next = Math.min(...state.since.values()) + earlyConfirmationMs;
+    state.timer = setTimeout(flush, Math.max(0, next - performance.now()));
+  };
+
+  flush();
+}
+
+function process(text, receivedAt, earlyPlayed = new Set()) {
   $('transcript').textContent = text;
   const mode = $('intensity').value;
-  let count = 0;
-  const decisions = [];
+  let count = earlyPlayed.size;
+  const decisions = [...earlyPlayed].map(name => 'Efeito antecipado: ' + name);
 
-  for (const clause of text.toLowerCase().split(/[.!?;,]+|\bmas\b/)) {
+  for (const clause of text.toLowerCase().split(clauseSeparator)) {
     const effects = rules.filter(([name, rule]) => matchesEffect(name, rule, clause));
     const ending = ambientEndRules[ambientName]?.test(clause);
     const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
@@ -223,6 +303,7 @@ function process(text, receivedAt) {
     }
 
     for (const [name] of effects) {
+      if (earlyPlayed.has(name)) continue;
       const now = performance.now();
       if (!$('effects').checked) decisions.push(name + ': efeitos desativados.');
       else if (count >= (mode === 'rich' ? 3 : 1)) decisions.push(name + ': limite de efeitos do modo.');
@@ -301,7 +382,19 @@ $('test').onclick = async () => {
   }
 };
 
-$('simulate-speech').onchange = syncAmbientMix;
+const duckAmbient = $('duck-ambient');
+try {
+  const saved = localStorage.getItem('storysound.duck-ambient');
+  if (saved !== null) duckAmbient.checked = saved === 'true';
+} catch {}
+const simulation = $('simulate-speech');
+duckAmbient.onchange = () => {
+  try { localStorage.setItem('storysound.duck-ambient', String(duckAmbient.checked)); } catch {}
+  simulation.disabled = active || !duckAmbient.checked;
+  syncAmbientMix();
+};
+simulation.disabled = !duckAmbient.checked;
+simulation.onchange = syncAmbientMix;
 
 const soundPreview = $('sound-preview');
 soundPreview.onclick = async event => {
@@ -343,12 +436,13 @@ soundPreview.onclick = async event => {
 };
 
 function finishReading(status) {
+  clearPartialResults();
   active = false;
   rec = null;
   speechDetected = false;
   stopRecordedEffects();
   stopAmbient();
-  $('simulate-speech').disabled = false;
+  simulation.disabled = !duckAmbient.checked;
   syncAmbientMix();
   $('start').textContent = '🎙 Iniciar leitura';
   $('status').textContent = status;
@@ -380,10 +474,23 @@ $('start').onclick = async () => {
     session.onresult = event => {
       if (rec !== session) return;
       const receivedAt = performance.now();
+      for (const [index, state] of partialResults) {
+        if (index < event.results.length) continue;
+        clearTimeout(state.timer);
+        partialResults.delete(index);
+      }
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        if (result.isFinal) process(result[0].transcript, receivedAt);
-        else $('transcript').textContent = result[0].transcript;
+        const text = result[0].transcript;
+        if (result.isFinal) {
+          const state = partialResults.get(i);
+          if (state) clearTimeout(state.timer);
+          partialResults.delete(i);
+          process(text, receivedAt, state?.played);
+        } else {
+          $('transcript').textContent = text;
+          if ($('intensity').value === 'rich') trackPartialResult(i, text);
+        }
       }
     };
     session.onerror = event => {
@@ -395,13 +502,14 @@ $('start').onclick = async () => {
     };
     session.onend = () => {
       if (rec !== session) return;
+      clearPartialResults();
       setSpeechDetected(false);
       try { session.start(); } catch { finishReading('Sessão encerrada'); }
     };
     session.start();
     rec = session;
     active = true;
-    $('simulate-speech').disabled = true;
+    simulation.disabled = true;
     syncAmbientMix();
     last.clear();
     button.textContent = '■ Encerrar leitura';
