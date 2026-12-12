@@ -1,3 +1,22 @@
-StorySound AI v0.1
-Publique todos os arquivos juntos em hospedagem estática HTTPS (por exemplo GitHub Pages ou CasaOS com proxy HTTPS). Abra a URL no Chrome Android, menu > Adicionar à tela inicial / Instalar aplicativo. Não abra index.html diretamente do ZIP para instalar. Para teste local no computador: python -m http.server 8000 e http://localhost:8000.
-Reconhecimento depende do Chrome e do serviço de voz, possivelmente online. Motor heurístico em português; efeitos sintetizados, não gravações realistas. Não há armazenamento de transcrições no aplicativo. O provedor de voz pode processar áudio externamente. Teste de texto funciona sem microfone. A instalação e reconhecimento no Samsung ainda não foram validados.
+StorySound AI v0.2.0
+
+O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
+
+Nesta versão foram substituídos os efeitos de latido, uivo, batidas e chuva. Os outros efeitos continuam sintetizados. Os créditos e as licenças ficam em audio/creditos.html.
+
+Decisões da v0.2
+
+- Os quatro arquivos são WAV mono de 24 kHz. O conjunto tem cerca de 1,2 MB. Hospedar os arquivos junto com o aplicativo evita conexões a outros servidores durante a leitura. WAV preserva a emenda da chuva e mantém a preparação simples para este tamanho de biblioteca.
+- O aplicativo começa a baixar as gravações ao abrir. O botão de leitura prepara os buffers antes de iniciar o microfone. Uma gravação que falhou fica indisponível naquela tentativa, e os outros sons continuam funcionando. O botão pode tentar novamente numa nova sessão. Os gatilhos não esperam downloads durante a leitura.
+- O latido, o uivo e a batida têm a espera silenciosa inicial reduzida. A chuva tem um ciclo de 18,5 segundos com sobreposição na emenda e um volume menor que o dos efeitos pontuais.
+- O diagnóstico mede o tempo entre a entrega da transcrição final e o agendamento de cada efeito pontual. A medida exclui o tempo de reconhecimento de voz e a latência até o alto-falante.
+- As regras continuam usando transcrições finais para reduzir disparos indevidos. O modo Moderada toca até um efeito pontual por resultado final, e Imersiva até três. Para comparar os sons no teste de texto, use uma frase por vez.
+- O cache da versão inclui a página, o script e os áudios. Funciona para o teste de texto depois de uma visita bem-sucedida. O reconhecimento do navegador pode precisar de internet e enviar áudio ao provedor do serviço.
+
+Validação no Samsung
+
+1. Reabra o app, confira a versão no rodapé e comece a leitura.
+2. Leia “O cachorro latiu”, “O lobo uivou” e “Ela bateu na porta”, com pausas entre as frases. Confira se cada gravação é reconhecível.
+3. Leia “Começou a chover”, deixe tocar por mais de 20 segundos e leia “A chuva parou”. Confira a emenda e a saída gradual. Teste também Silenciar tudo.
+4. Leia “O lobo não uivou” e confirme que o efeito não toca.
+5. Para verificar a meta proposta de 500 ms, use uma gravação feita por outro aparelho e compare o fim da palavra com o início audível do efeito. Repita no Samsung com pausas e velocidades diferentes. O diagnóstico interno permite separar o tempo que o app controla.
