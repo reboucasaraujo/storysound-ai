@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'storysound-release-';
-const CACHE = CACHE_PREFIX + '021';
+const CACHE = CACHE_PREFIX + '022';
 const assets = [
-  './', 'index.html', 'app.js?v=021', 'manifest.json', 'icon192.png', 'icon512.png',
+  './', 'index.html', 'app.js?v=022', 'manifest.json', 'icon192.png', 'icon512.png',
   'audio/latido.wav', 'audio/uivo.wav', 'audio/batidas.wav', 'audio/chuva.wav',
   'audio/creditos.html'
 ];
@@ -29,19 +29,24 @@ self.addEventListener('fetch', event => {
     // Keep byte-range requests on the network. The app decodes complete WAVs.
     if (request.headers.has('range')) return fetch(request);
     const cache = await caches.open(CACHE);
+    if (request.mode !== 'navigate') return (await cache.match(request)) || fetch(request);
+
+    // Prefer the current page online so the installed app can pick up new controls.
+    let online;
+    try {
+      online = await fetch(request, { cache: 'no-cache', signal: AbortSignal.timeout(1800) });
+      if (online.ok) return online;
+    } catch {
+      // The cached release is still available offline or on a slow connection.
+    }
+
     const cached = await cache.match(request);
     if (cached) return cached;
-    if (request.mode !== 'navigate') return fetch(request);
-
-    // A launch URL with tracking parameters can still open the downloaded app.
-    try { return await fetch(request); }
-    catch {
-      const launchURL = new URL(self.registration.scope);
-      if (new URL(request.url).pathname === launchURL.pathname) {
-        const page = await cache.match(launchURL.href);
-        if (page) return page;
-      }
-      return Response.error();
+    const launchURL = new URL(self.registration.scope);
+    if (new URL(request.url).pathname === launchURL.pathname) {
+      const page = await cache.match(launchURL.href);
+      if (page) return page;
     }
+    return online || Response.error();
   })());
 });

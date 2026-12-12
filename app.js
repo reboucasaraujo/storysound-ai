@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=fal
 const ambientSpeechGain = 0.22;
 
 function ambientVolume() {
-  return Number($('ambient-volume').value) / 100 * 0.5 * (speechDetected ? ambientSpeechGain : 1);
+  return Number($('ambient-volume').value) / 100 * 0.2 * (speechDetected ? ambientSpeechGain : 1);
 }
 
 function setBusVolume(bus, value, timeConstant) {
