@@ -37,7 +37,8 @@ function audio() {
 function log(s){$('log').textContent=(new Date().toLocaleTimeString()+' — '+s+'\n'+$('log').textContent).slice(0,5000)}
 function noise(seconds,filter=1200,level=.3,loop=false){let b=ctx.createBuffer(1,ctx.sampleRate*seconds,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=b;n.loop=loop;f.type='lowpass';f.frequency.value=filter;g.gain.value=level;n.connect(f).connect(g).connect(loop ? ambientBus : master);n.start();if(!loop){g.gain.setTargetAtTime(0,ctx.currentTime+seconds*.65,.12);n.stop(ctx.currentTime+seconds)}return {n,g}}
 function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(level,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur)}
-const recordingLevels = { latido: 1, uivo: 0.62, batidas: 0.92, chuva: 0.48 };
+// The loudest 100 ms of each raw recorded effect is matched to an RMS near 0.23.
+const recordingLevels = { latido: 1.01, uivo: 0.52, batidas: 0.97, chuva: 0.48 };
 const recordings = new Map();
 const playingEffects = new Set();
 let audioPreparation;
@@ -164,14 +165,34 @@ function process(text, receivedAt) {
   }
 }
 
-$('volume').oninput = () => {
-  $('v').textContent = $('volume').value + '%';
-  if (master) setBusVolume(master, Number($('volume').value) / 100 * 0.95, 0.02);
-};
-$('ambient-volume').oninput = () => {
-  $('ambient-level').textContent = $('ambient-volume').value + '%';
-  if (ambientBus) setBusVolume(ambientBus, ambientVolume(), 0.02);
-};
+const volumeControls = [
+  { input: $('volume'), output: $('v'), storageKey: 'storysound.effects-volume', mixer: () => master,
+    gain: () => Number($('volume').value) / 100 * 0.95 },
+  { input: $('ambient-volume'), output: $('ambient-level'), storageKey: 'storysound.ambient-volume',
+    mixer: () => ambientBus, gain: ambientVolume }
+];
+
+for (const { input, output, storageKey, mixer, gain } of volumeControls) {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    const value = Number(saved);
+    if (saved !== null && Number.isFinite(value) && value >= 0 && value <= Number(input.max)) {
+      input.value = value;
+    }
+  } catch {
+    // The app also works when browser storage is unavailable.
+  }
+
+  input.oninput = () => {
+    output.textContent = input.value + '%';
+    const bus = mixer();
+    if (bus) setBusVolume(bus, gain(), 0.02);
+  };
+  input.onchange = () => {
+    try { localStorage.setItem(storageKey, input.value); } catch {}
+  };
+  input.oninput();
+}
 $('ambient').onchange = () => { if (!$('ambient').checked) stopAmbient(); };
 $('silence').onclick = () => {
   stopRecordedEffects();
@@ -194,6 +215,44 @@ $('test').onclick = async () => {
     log('Não foi possível iniciar o áudio.');
   } finally {
     button.disabled = false;
+  }
+};
+
+const soundPreview = $('sound-preview');
+soundPreview.onclick = async event => {
+  const name = event.target.dataset.sound;
+  if (!Object.hasOwn(recordingLevels, name)) return;
+
+  const status = $('sound-preview-status');
+  soundPreview.disabled = true;
+  try {
+    await prepareAudio();
+    if (name === 'chuva') {
+      if (ambientName === 'chuva') {
+        stopAmbient();
+        status.textContent = 'Chuva encerrada.';
+      } else if (!recordings.has(name)) {
+        status.textContent = 'Gravação indisponível.';
+      } else if (!$('ambient').checked || Number($('ambient-volume').value) === 0) {
+        status.textContent = 'Ative a ambientação e ajuste seu volume para ouvir a chuva.';
+      } else {
+        ambience(name);
+        status.textContent = 'Chuva ativa. Toque em Chuva novamente para parar.';
+      }
+      return;
+    }
+
+    if (!$('effects').checked || Number($('volume').value) === 0) {
+      status.textContent = 'Ative os efeitos pontuais e ajuste seu volume para ouvir a gravação.';
+      return;
+    }
+    if (!active) stopRecordedEffects();
+    status.textContent = playRecording(name) ? 'Reproduzindo ' + event.target.textContent.toLowerCase() + '.'
+      : 'Gravação indisponível.';
+  } catch {
+    status.textContent = 'Não foi possível iniciar o áudio.';
+  } finally {
+    soundPreview.disabled = false;
   }
 };
 
