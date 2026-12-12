@@ -1,8 +1,24 @@
 const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=false,speechDetected=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const ambientSpeechGain = 0.22;
 
+function ambientReduced() {
+  return active ? speechDetected : $('simulate-speech').checked;
+}
+
 function ambientVolume() {
-  return Number($('ambient-volume').value) / 100 * 0.2 * (speechDetected ? ambientSpeechGain : 1);
+  return Number($('ambient-volume').value) / 100 * 0.2 * (ambientReduced() ? ambientSpeechGain : 1);
+}
+
+function updateAmbientIndicator() {
+  $('ambient-mix-status').textContent = ambientName && ambientReduced()
+    ? (active ? 'Ambiente reduzido durante a fala.' : 'Ambiente reduzido na simulação de fala.')
+    : '';
+}
+
+function syncAmbientMix() {
+  const reduced = ambientReduced();
+  if (ambientBus) setBusVolume(ambientBus, ambientVolume(), reduced ? 0.025 : 0.18);
+  updateAmbientIndicator();
 }
 
 function setBusVolume(bus, value, timeConstant) {
@@ -14,7 +30,7 @@ function setBusVolume(bus, value, timeConstant) {
 function setSpeechDetected(detected) {
   if (speechDetected === detected) return;
   speechDetected = detected;
-  if (ambientBus) setBusVolume(ambientBus, ambientVolume(), detected ? 0.025 : 0.18);
+  syncAmbientMix();
 }
 
 function audio() {
@@ -41,7 +57,7 @@ function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+d
 const recordingLevels = {
   latido: 1.01, 'latido-2': 1, uivo: 0.52, batidas: 0.97, 'batidas-2': 1,
   passos: 1, 'passos-2': 1, porta: 1, passaros: 1, trovao: 1,
-  chuva: 0.48, mar: 0.48
+  chuva: 0.48, mar: 0.62
 };
 const alternateRecordings = { latido: 'latido-2', batidas: 'batidas-2', passos: 'passos-2' };
 const lastRecording = new Map();
@@ -133,8 +149,8 @@ function stopAmbient() {
   g.gain.setTargetAtTime(0, now, 0.15);
   n.stop(now + 0.7);
   ambientNode = null;
-  log('Fim: ' + ambientName);
   ambientName = '';
+  updateAmbientIndicator();
 }
 
 function ambience(name) {
@@ -146,46 +162,89 @@ function ambience(name) {
   stopAmbient();
   ambientNode = next;
   ambientName = name;
-  log('Ambiente: ' + name);
+  updateAmbientIndicator();
+  return true;
 }
 
-const rules=[['latido',/\b(latiu|latiram|latindo|latido|começ(?:ou|aram) a latir)\b/],['uivo',/\b(uivou|uivaram|uivando|uivo|começ(?:ou|aram) a uivar)\b/],['passaros',/\b(cantaram|piaram|piou|chilrearam)\b/],['batidas',/\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],['trovao',/trovejou|trov[aã]o|trovões/],['porta',/porta (rangeu|se abriu|abriu)/],['gato',/miou|miando/],['sino',/sino (tocou|soou)|badaladas/],['passos',/passos|caminhou|correu/],['agua',/mergulhou|espirrou água/],['vento',/vento soprou|ventania/],['cavalo',/galopou|galopando/],['risada',/gargalhou|deu uma risada/]];
+const rules = [
+  ['latido', /\b(latiu|latiram|latia|latiam|latindo|latidos?|começ(?:ou|aram) a latir)\b/],
+  ['uivo', /\b(uivou|uivaram|uivava|uivavam|uivando|uivos?|começ(?:ou|aram) a uivar)\b/],
+  ['passaros', /\b(cantaram|piaram|piou|chilrearam)\b|\b(?:pássaros?|passarinhos?)\s+(?:estavam? )?cant(?:ava|avam|ando)\b/],
+  ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],
+  ['trovao', /trovejou|trov[aã]o|trovões/],
+  ['porta', /porta (rangeu|rangia|se abriu|abriu)/],
+  ['gato', /miou|miando/],
+  ['sino', /sino (tocou|soou)|badaladas/],
+  ['passos', /\b(passos|caminhou|caminhavam?|correu)\b/],
+  ['agua', /mergulhou|espirrou água/],
+  ['vento', /vento soprou|ventania/],
+  ['cavalo', /galopou|galopando/],
+  ['risada', /gargalhou|deu uma risada/]
+];
+
+const ambientStartRules = [
+  ['chuva', /chuva começou|começou a chover|chovia|chuva caía|estava chovendo/],
+  ['mar', /ondas do mar|à beira do mar/],
+  ['vento', /vento soprava/]
+];
+const excludedClause = /\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/;
+
+function matchesEffect(name, rule, clause) {
+  if (rule.test(clause)) return true;
+  return name === 'uivo' && /\blobos?\b/.test(clause) &&
+    (/\b(?:uvou|ivou|i vou|u vou)\b/.test(clause) || /\blobos?\s+e voo\b/.test(clause));
+}
+
 function process(text, receivedAt) {
   $('transcript').textContent = text;
+  const mode = $('intensity').value;
   let count = 0;
+  const decisions = [];
+
   for (const clause of text.toLowerCase().split(/[.!?;,]+|\bmas\b/)) {
-    if (/\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/.test(clause)) continue;
-    if (ambientEndRules[ambientName]?.test(clause)) {
-      stopAmbient();
+    const effects = rules.filter(([name, rule]) => matchesEffect(name, rule, clause));
+    const ending = ambientEndRules[ambientName]?.test(clause);
+    const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
+    if (excludedClause.test(clause)) {
+      if (effects.length || ending || environment) decisions.push('Trecho ignorado por negação ou hipótese.');
       continue;
     }
-    if (/chuva começou|começou a chover|chovia|chuva caía|estava chovendo/.test(clause)) ambience('chuva');
-    else if (/ondas do mar|à beira do mar/.test(clause)) ambience('mar');
-    else if (/vento soprava/.test(clause)) ambience('vento');
-
-    if (!$('effects').checked) continue;
-    const mode = $('intensity').value;
-    for (const [name, rule] of rules) {
-      if (count >= (mode === 'rich' ? 3 : 1)) break;
-      const wolfHowl = name === 'uivo' && /\blobos?\b/.test(clause)
-        && /\b(?:uvou|ivou|i vou|u vou)\b/.test(clause);
-      if (!rule.test(clause) && !wolfHowl) continue;
-      if (mode === 'soft' && ['passos', 'risada', 'vento'].includes(name)) continue;
-      const now = performance.now();
-      if (now - (last.get(name) ?? -Infinity) < (mode === 'rich' ? 1800 : 4500)) continue;
-
-      if (Object.hasOwn(recordingLevels, name)) {
-        if (!playRecording(name)) continue;
-      } else {
-        sounds[name]();
-      }
-
-      last.set(name, now);
-      count++;
-      const timing = receivedAt === undefined ? '' :
-        ' · transcrição → agendamento: ' + Math.round(performance.now() - receivedAt) + ' ms';
-      log('Efeito: ' + name + timing);
+    if (ending) {
+      stopAmbient();
+      decisions.push('Fim da ambientação.');
+      continue;
     }
+
+    if (environment) {
+      if (!$('ambient').checked) decisions.push(environment + ': ambientação desativada.');
+      else if (ambientName === environment) decisions.push(environment + ': já está tocando.');
+      else if (ambience(environment)) decisions.push('Ambiente: ' + environment + '.');
+      else decisions.push(environment + ': gravação indisponível.');
+    }
+
+    for (const [name] of effects) {
+      const now = performance.now();
+      if (!$('effects').checked) decisions.push(name + ': efeitos desativados.');
+      else if (count >= (mode === 'rich' ? 3 : 1)) decisions.push(name + ': limite de efeitos do modo.');
+      else if (mode === 'soft' && ['passos', 'risada', 'vento'].includes(name)) decisions.push(name + ': desativado no modo Suave.');
+      else if (now - (last.get(name) ?? -Infinity) < (mode === 'rich' ? 1800 : 4500)) decisions.push(name + ': repetição recente.');
+      else if (Object.hasOwn(recordingLevels, name) && !playRecording(name)) decisions.push(name + ': gravação indisponível.');
+      else {
+        if (!Object.hasOwn(recordingLevels, name)) sounds[name]();
+        last.set(name, now);
+        count++;
+        const timing = receivedAt === undefined ? '' :
+          ' · transcrição → agendamento: ' + Math.round(performance.now() - receivedAt) + ' ms';
+        decisions.push('Efeito: ' + name + timing);
+      }
+    }
+  }
+
+  const excerpt = text.trim().replace(/\s+/g, ' ');
+  if (excerpt) {
+    const source = receivedAt === undefined ? 'Teste' : 'Voz';
+    const summary = decisions.length ? decisions.join('\n') : 'Sem gatilho para este trecho.';
+    log(source + ' “' + excerpt.slice(0, 240) + (excerpt.length > 240 ? '…' : '') + '”\n' + summary);
   }
 }
 
@@ -242,6 +301,8 @@ $('test').onclick = async () => {
   }
 };
 
+$('simulate-speech').onchange = syncAmbientMix;
+
 const soundPreview = $('sound-preview');
 soundPreview.onclick = async event => {
   const button = event.target.closest('button[data-sound]');
@@ -284,9 +345,11 @@ soundPreview.onclick = async event => {
 function finishReading(status) {
   active = false;
   rec = null;
-  setSpeechDetected(false);
+  speechDetected = false;
   stopRecordedEffects();
   stopAmbient();
+  $('simulate-speech').disabled = false;
+  syncAmbientMix();
   $('start').textContent = '🎙 Iniciar leitura';
   $('status').textContent = status;
 }
@@ -338,6 +401,8 @@ $('start').onclick = async () => {
     session.start();
     rec = session;
     active = true;
+    $('simulate-speech').disabled = true;
+    syncAmbientMix();
     last.clear();
     button.textContent = '■ Encerrar leitura';
     $('status').textContent = recordings.size === Object.keys(recordingLevels).length
