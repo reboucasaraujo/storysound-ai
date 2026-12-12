@@ -1,4 +1,4 @@
-StorySound AI v0.4.1
+StorySound AI v0.4.2
 
 O aplicativo usa reconhecimento de voz em português do navegador e regras de texto para tocar efeitos da história. Abra pelo Chrome no Android, toque em Iniciar leitura e permita o microfone. O teste de texto funciona sem microfone.
 
@@ -12,7 +12,7 @@ Decisões da v0.2
 - O aplicativo começa a baixar as gravações ao abrir. O botão de leitura prepara os buffers antes de iniciar o microfone. Uma gravação que falhou fica indisponível naquela tentativa, e os outros sons continuam funcionando. O botão pode tentar novamente numa nova sessão. Os gatilhos não esperam downloads durante a leitura.
 - O latido, o uivo e a batida têm a espera silenciosa inicial reduzida. A chuva tem um ciclo de 18,5 segundos com sobreposição na emenda e um volume menor que o dos efeitos pontuais.
 - O diagnóstico mede o tempo entre a entrega da transcrição final e o agendamento de cada efeito pontual. A medida exclui o tempo de reconhecimento de voz e a latência até o alto-falante.
-- As regras continuam usando transcrições finais para reduzir disparos indevidos. O modo Moderada toca até um efeito pontual por resultado final, e Imersiva até três. Para comparar os sons no teste de texto, use uma frase por vez.
+- As regras continuam usando transcrições finais para reduzir disparos indevidos. O modo Moderada toca até um efeito pontual por resultado final, e Imersiva até três novos efeitos por bloco de frase processado de uma vez, sem descontar os efeitos que já saíram antecipados. Para comparar os sons no teste de texto, use uma frase por vez.
 - O cache da versão inclui a página, o script e os áudios. Funciona para o teste de texto depois de uma visita bem-sucedida. O reconhecimento do navegador pode precisar de internet e enviar áudio ao provedor do serviço.
 
 Validação no Samsung
@@ -47,3 +47,5 @@ Teste de captação da v0.4
 Use Teste guiado de captação e repita a passagem perto do aparelho, na posição normal de leitura com chuva e na mesma posição sem ambiente. Mantenha intensidade, volume e redução durante a fala iguais nas três rodadas. O diagnóstico identifica as etapas e pode ser copiado pelo botão Copiar diagnóstico. O texto fica na página até o app recarregar. A exportação copia o histórico visível para a área de transferência, para que o usuário possa escolher onde colar.
 
 A v0.4.1 usa um rangido de porta mais longo e agudo, mantendo o nível de referência dos demais efeitos.
+
+Na v0.4.2, a Imersiva aplica o limite a efeitos agendados juntos. Eles não esgotam uma transcrição longa quando chegam em momentos diferentes. A variante final “o lobo e vou” pode acionar o uivo. O diagnóstico do teste guiado informa quando só foi transcrito “o lobo”.

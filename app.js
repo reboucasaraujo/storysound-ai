@@ -212,10 +212,17 @@ const ambientStartRules = [
 ];
 const excludedClause = /\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/;
 
-function matchesEffect(name, rule, clause) {
-  if (rule.test(clause)) return true;
-  return name === 'uivo' && /\blobos?\b/.test(clause) &&
-    (/\b(?:uvou|ivou|i vou|u vou)\b/.test(clause) || /\blobos?\s+e voo\b/.test(clause));
+function effectPosition(name, rule, clause) {
+  const match = rule.exec(clause);
+  if (match) return match.index;
+  if (name !== 'uivo') return -1;
+
+  // Keep the ambiguous “e vou” fallback at the end of a finalized clause.
+  const alias = /\blobos?\s+e vou\s*$|\blobos?\s+e voo\b/.exec(clause);
+  if (alias) return alias.index;
+  const wolf = /\blobos?\b/.exec(clause);
+  const misheard = /\b(?:uvou|ivou|i vou|u vou)\b/.exec(clause);
+  return wolf && misheard ? misheard.index : -1;
 }
 
 const earlyRules = [
@@ -268,18 +275,20 @@ function trackPartialResult(index, text) {
     state.timer = null;
     if (!active || $('intensity').value !== 'rich' || !$('effects').checked) return;
     const now = performance.now();
+    let batchCount = 0;
     for (const [name, since] of state.since) {
       if (now - since < earlyConfirmationMs) continue;
       state.since.delete(name);
-      if (state.played.size >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
+      if (batchCount >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
       if (!playRecording(name)) continue;
       last.set(name, now);
       state.played.add(name);
+      batchCount++;
     }
     schedule();
   };
   const schedule = () => {
-    if (!state.since.size || state.played.size >= 3) return;
+    if (!state.since.size) return;
     const next = Math.min(...state.since.values()) + earlyConfirmationMs;
     state.timer = setTimeout(flush, Math.max(0, next - performance.now()));
   };
@@ -290,11 +299,14 @@ function trackPartialResult(index, text) {
 function process(text, receivedAt, earlyPlayed = new Set()) {
   $('transcript').textContent = text;
   const mode = $('intensity').value;
-  let count = earlyPlayed.size;
+  let count = 0;
   const decisions = [...earlyPlayed].map(name => 'Efeito antecipado: ' + name);
 
   for (const clause of text.toLowerCase().split(clauseSeparator)) {
-    const effects = rules.filter(([name, rule]) => matchesEffect(name, rule, clause));
+    let clauseCount = 0;
+    const effects = rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
+      .filter(([, index]) => index >= 0)
+      .sort((a, b) => a[1] - b[1]);
     const ending = ambientEndRules[ambientName]?.test(clause);
     const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
     if (excludedClause.test(clause)) {
@@ -314,11 +326,15 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
       else decisions.push(environment + ': gravação indisponível.');
     }
 
+    if (captureStage && /\bo lobo\s*$/.test(clause) && !effects.some(([name]) => name === 'uivo')) {
+      decisions.push('Uivo: a transcrição terminou em “o lobo”, sem a ação.');
+    }
+
     for (const [name] of effects) {
       if (earlyPlayed.has(name)) continue;
       const now = performance.now();
       if (!$('effects').checked) decisions.push(name + ': efeitos desativados.');
-      else if (count >= (mode === 'rich' ? 3 : 1)) decisions.push(name + ': limite de efeitos do modo.');
+      else if (mode === 'rich' ? clauseCount >= 3 : count >= 1) decisions.push(name + ': limite de efeitos do modo.');
       else if (mode === 'soft' && ['passos', 'risada', 'vento'].includes(name)) decisions.push(name + ': desativado no modo Suave.');
       else if (now - (last.get(name) ?? -Infinity) < (mode === 'rich' ? 1800 : 4500)) decisions.push(name + ': repetição recente.');
       else if (Object.hasOwn(recordingLevels, name) && !playRecording(name)) decisions.push(name + ': gravação indisponível.');
@@ -326,6 +342,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
         if (!Object.hasOwn(recordingLevels, name)) sounds[name]();
         last.set(name, now);
         count++;
+        clauseCount++;
         const timing = receivedAt === undefined ? '' :
           ' · transcrição → agendamento: ' + Math.round(performance.now() - receivedAt) + ' ms';
         decisions.push('Efeito: ' + name + timing);
@@ -468,7 +485,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.4.1\n' + history.trimEnd();
+  const report = 'StorySound AI v0.4.2\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';

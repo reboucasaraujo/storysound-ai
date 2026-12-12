@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'storysound-release-';
-const CACHE = CACHE_PREFIX + '041';
+const CACHE = CACHE_PREFIX + '042';
 const assets = [
-  './', 'index.html', 'app.js?v=041', 'manifest.json', 'icon192.png', 'icon512.png',
+  './', 'index.html', 'app.js?v=042', 'manifest.json', 'icon192.png', 'icon512.png',
   'audio/latido.wav', 'audio/latido-2.wav', 'audio/uivo.wav', 'audio/batidas.wav',
   'audio/batidas-2.wav', 'audio/passos.wav', 'audio/passos-2.wav', 'audio/porta.wav?v=041',
   'audio/passaros.wav', 'audio/trovao.wav', 'audio/chuva.wav', 'audio/mar.wav', 'audio/creditos.html?v=041'
