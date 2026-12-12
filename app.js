@@ -1,5 +1,12 @@
 const $=id=>document.getElementById(id);let ctx,master,ambientBus,rec,active=false,speechDetected=false,ambientNode=null,ambientName='',last=new Map(),installPrompt;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const ambientSpeechGain = 0.22;
+const captureStages = {
+  close: 'Perto da boca',
+  usual: 'Posição de leitura',
+  dry: 'Posição de leitura sem ambiente'
+};
+let captureStage = '';
+
 
 function ambientReduced() {
   return $('duck-ambient').checked && (active ? speechDetected : $('simulate-speech').checked);
@@ -152,13 +159,17 @@ const sounds = {
   cavalo: () => { for (let i = 0; i < 6; i++) tone(100, 45, 0.09, i * 0.16, 'triangle'); },
   risada: () => { for (let i = 0; i < 4; i++) tone(440, 300, 0.15, i * 0.2, 'triangle'); }
 };
-function stopAmbient() {
+function stopAmbient(immediate = false) {
   if (!ambientNode) return;
   const { n, g } = ambientNode;
   const now = ctx.currentTime;
-  g.gain.cancelAndHoldAtTime(now);
-  g.gain.setTargetAtTime(0, now, 0.15);
-  n.stop(now + 0.7);
+  if (immediate) {
+    n.stop(now);
+  } else {
+    g.gain.cancelAndHoldAtTime(now);
+    g.gain.setTargetAtTime(0, now, 0.15);
+    n.stop(now + 0.7);
+  }
   ambientNode = null;
   ambientName = '';
   updateAmbientIndicator();
@@ -182,11 +193,11 @@ const rules = [
   ['uivo', /\b(uivou|uivaram|uivava|uivavam|uivando|uivos?|começ(?:ou|aram) a uivar)\b/],
   ['passaros', /\b(cantaram|piaram|piou|chilrearam)\b|\b(?:pássaros?|passarinhos?)\s+(?:estavam? )?cant(?:ava|avam|ando)\b/],
   ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],
-  ['trovao', /trovejou|trov[aã]o|trovões/],
+  ['trovao', /\b(?:trovejou|trovejava|trov[aã]o|trovões)\b/],
   ['porta', /\bporta (?:rangeu|rangel|rangia|se abriu|abriu)\b/],
   ['gato', /miou|miando/],
   ['sino', /sino (tocou|soou)|badaladas/],
-  ['passos', /\b(passos|caminhou|caminhavam?|correu)\b/],
+  ['passos', /\b(passos|caminhou|caminhavam?|correu|andou pela floresta)\b/],
   ['agua', /mergulhou|espirrou água/],
   ['vento', /vento soprou|ventania/],
   ['cavalo', /galopou|galopando/],
@@ -207,8 +218,8 @@ function matchesEffect(name, rule, clause) {
 }
 
 const earlyRules = [
-  ['passos', /\b(?:caminhou|caminhavam?) (?:pel[ao]|n[ao]) (?:floresta|bosque|trilha|jardim|corredor)\b/],
-  ['passaros', /\b(?:pássaros?|passarinhos?) (?:cantaram|cantou|piaram|piou|chilrearam)\b/],
+  ['passos', /\b(?:(?:caminhou|caminhavam?|andou) (?:pel[ao]|n[ao]) (?:floresta|bosque|trilha|jardim|corredor))\b/],
+  ['passaros', /\b(?:pássaros?|passarinhos?) (?:cantaram|cantou|piaram|piou|chilrearam|estavam cantando)\b/],
   ['trovao', /\btrovejou\b/],
   ['porta', /\bporta (?:rangeu|rangel|rangia)\b/],
   ['batidas', /\b(?:bateu|bateram) (?:na|à) porta\b/],
@@ -296,7 +307,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
     }
 
     if (environment) {
-      if (!$('ambient').checked) decisions.push(environment + ': ambientação desativada.');
+      if (!$('ambient').checked || captureStage === 'dry') decisions.push(environment + ': ambientação desativada.');
       else if (ambientName === environment) decisions.push(environment + ': já está tocando.');
       else if (ambience(environment)) decisions.push('Ambiente: ' + environment + '.');
       else decisions.push(environment + ': gravação indisponível.');
@@ -323,7 +334,8 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
 
   const excerpt = text.trim().replace(/\s+/g, ' ');
   if (excerpt) {
-    const source = receivedAt === undefined ? 'Teste' : 'Voz';
+    const source = receivedAt === undefined ? 'Teste' :
+      (captureStage ? 'Captação · ' + captureStages[captureStage] : 'Voz');
     const summary = decisions.length ? decisions.join('\n') : 'Sem gatilho para este trecho.';
     log(source + ' “' + excerpt.slice(0, 240) + (excerpt.length > 240 ? '…' : '') + '”\n' + summary);
   }
@@ -435,8 +447,46 @@ soundPreview.onclick = async event => {
   }
 };
 
+const captureSelect = $('capture-stage');
+const captureButton = $('capture-start');
+const captureStatus = $('capture-status');
+
+function syncCaptureControls(busy = false) {
+  $('start').disabled = busy;
+  captureSelect.disabled = busy || active;
+  captureButton.disabled = busy || (active && !captureStage);
+  captureButton.textContent = active && captureStage ? 'Encerrar etapa' : 'Iniciar etapa';
+}
+
+$('copy-log').onclick = async () => {
+  const status = $('copy-log-status');
+  const manual = $('copy-log-text');
+  const history = $('log').textContent;
+  manual.hidden = true;
+  if (!history) {
+    status.textContent = 'Ainda não há diagnóstico para copiar.';
+    return;
+  }
+  const report = 'StorySound AI v0.4.0\n' + history.trimEnd();
+  try {
+    await navigator.clipboard.writeText(report);
+    status.textContent = 'Diagnóstico copiado.';
+  } catch {
+    manual.value = report;
+    manual.hidden = false;
+    manual.focus();
+    manual.select();
+    status.textContent = 'Seleção pronta. Use Copiar no menu do aparelho.';
+  }
+};
+
 function finishReading(status) {
   clearPartialResults();
+  if (captureStage) {
+    log('Fim da etapa · ' + captureStages[captureStage]);
+    captureStatus.textContent = status;
+  }
+  captureStage = '';
   active = false;
   rec = null;
   speechDetected = false;
@@ -444,11 +494,12 @@ function finishReading(status) {
   stopAmbient();
   simulation.disabled = !duckAmbient.checked;
   syncAmbientMix();
+  syncCaptureControls();
   $('start').textContent = '🎙 Iniciar leitura';
   $('status').textContent = status;
 }
 
-$('start').onclick = async () => {
+async function startReading(stage = '') {
   if (active) {
     const session = rec;
     finishReading('Sessão encerrada');
@@ -456,15 +507,32 @@ $('start').onclick = async () => {
     return;
   }
   if (!SR) {
-    $('status').textContent = 'Reconhecimento indisponível. Use Chrome Android ou o teste de texto.';
+    const message = 'Reconhecimento indisponível. Use Chrome Android ou o teste de texto.';
+    $('status').textContent = message;
+    if (stage) captureStatus.textContent = message;
+    return;
+  }
+  const withRain = stage === 'close' || stage === 'usual';
+  if (withRain && (!$('ambient').checked || Number($('ambient-volume').value) === 0)) {
+    captureStatus.textContent = 'Ligue a ambientação e deixe o volume acima de zero para a etapa com chuva.';
     return;
   }
 
   const button = $('start');
-  button.disabled = true;
+  syncCaptureControls(true);
   $('status').textContent = 'Preparando sons…';
+  if (stage) captureStatus.textContent = 'Preparando etapa…';
   try {
     await prepareAudio();
+    if (withRain && !recordings.has('chuva')) {
+      captureStatus.textContent = 'A gravação de chuva não carregou. Tente iniciar a etapa novamente.';
+      $('status').textContent = 'Pronto para começar';
+      return;
+    }
+    if (stage) {
+      stopRecordedEffects();
+      stopAmbient(true);
+    }
     const session = new SR();
     session.lang = 'pt-BR';
     session.continuous = true;
@@ -509,6 +577,16 @@ $('start').onclick = async () => {
     session.start();
     rec = session;
     active = true;
+    captureStage = stage;
+    if (stage) {
+      if (withRain) ambience('chuva');
+      const mode = $('intensity').selectedOptions[0].textContent;
+      const ambientLevel = withRain ? $('ambient-volume').value + '%' : 'desligado';
+      const duck = duckAmbient.checked ? 'ligada' : 'desligada';
+      log('Início da etapa · ' + captureStages[stage] + ' · ' + mode +
+        ' · ambiente ' + ambientLevel + ' · redução durante a fala ' + duck);
+      captureStatus.textContent = 'Etapa ativa. Leia a passagem e depois toque em Encerrar etapa.';
+    }
     simulation.disabled = true;
     syncAmbientMix();
     last.clear();
@@ -518,8 +596,12 @@ $('start').onclick = async () => {
       : 'Escutando… Algumas gravações estão indisponíveis.';
   } catch {
     finishReading('Não foi possível iniciar a leitura.');
+    if (stage) captureStatus.textContent = 'Não foi possível iniciar a etapa.';
   } finally {
-    button.disabled = false;
+    syncCaptureControls();
   }
-};
+}
+
+$('start').onclick = () => startReading();
+captureButton.onclick = () => startReading(captureSelect.value);
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false});$('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true}};if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>log('Cache offline indisponível'));
