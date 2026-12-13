@@ -109,7 +109,7 @@ async function readMono16k(file) {
     const samples = buffer.getChannelData(channel);
     for (let index = 0; index < mono.length; index++) mono[index] += samples[index] / buffer.numberOfChannels;
   }
-  return { mono, duration: buffer.duration };
+  return { mono, durationMs: buffer.duration * 1000 };
 }
 
 run.onclick = async () => {
@@ -121,14 +121,14 @@ run.onclick = async () => {
   status.textContent = 'Preparando o áudio…';
   try {
     const decodeStart = performance.now();
-    const { mono, duration } = await readMono16k(file);
+    const { mono, durationMs } = await readMono16k(file);
     const decodeMs = performance.now() - decodeStart;
     status.textContent = 'Transcrevendo no aparelho…';
     const result = await send('transcribe', { audio: mono }, 120000, [mono.buffer]);
     save([
       'Whisper Small · ' + backend(engine.backend),
       'Carregamento do modelo: ' + seconds(engine.loadingMs) + ' s',
-      'Duração do áudio: ' + seconds(duration) + ' s',
+      'Duração do áudio: ' + seconds(durationMs) + ' s',
       'Preparação do áudio: ' + seconds(decodeMs) + ' s',
       'Transcrição: ' + seconds(result.processingMs) + ' s',
       'Texto bruto: ' + (result.text || '(sem texto)')
