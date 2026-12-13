@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142638">
+<title>Teste Whisper Small · StorySound AI</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 38rem; padding: 24px; background: #142638; color: #f5e9d4; font: 1rem/1.55 system-ui; }
+  h1 { line-height: 1.15; }
+  fieldset { margin: 1.25rem 0; padding: 1rem; border: 1px solid #536d80; border-radius: 12px; background: #20384a; }
+  label { display: block; font-weight: 700; }
+  a { color: #f5d49f; }
+  button, select, input, textarea { max-width: 100%; font: inherit; }
+  button { border: 0; padding: .65rem .9rem; border-radius: 8px; background: #e6c28a; color: #142638; font-weight: 700; }
+  button:disabled { opacity: .55; }
+  select { margin: .4rem 0 .9rem; padding: .4rem; }
+  textarea { width: 100%; padding: .6rem; background: #142638; color: #fff; border: 1px solid #8aa0b0; border-radius: 8px; }
+  p, output { overflow-wrap: anywhere; }
+</style>
+<main>
+  <a href="./">Voltar ao StorySound AI</a>
+  <h1>Teste Whisper Small no celular</h1>
+  <p>Transcreva uma gravação curta no navegador. O primeiro carregamento baixa cerca de 250 MB do modelo, além da biblioteca. Use Wi-Fi. O áudio fica no aparelho.</p>
+  <fieldset>
+    <legend>1. Carregar modelo</legend>
+    <label for="device">Processamento</label>
+    <select id="device">
+      <option value="auto">Automático · WebGPU ou CPU</option>
+      <option value="wasm">CPU (WASM)</option>
+    </select>
+    <button type="button" id="load">Carregar Whisper</button>
+    <p id="loading" role="status"></p>
+  </fieldset>
+  <fieldset>
+    <legend>2. Transcrever gravação</legend>
+    <label for="audio">Arquivo de áudio de até 30 segundos</label>
+    <input type="file" id="audio" accept="audio/*,.m4a,.mp3,.ogg,.wav,.webm">
+    <p><button type="button" id="run" disabled>Transcrever</button></p>
+    <p id="result-status" role="status"></p>
+  </fieldset>
+  <label for="report">Diagnóstico para copiar</label>
+  <textarea id="report" rows="9" readonly></textarea>
+  <button type="button" id="copy" disabled>Copiar diagnóstico</button>
+  <span id="copy-status" role="status"></span>
+</main>
+<script type="module" src="./whisper-web.js?v=1"></script>
+</html>
