@@ -7,7 +7,8 @@
     porta:'Porta rangendo', passaros:'Pássaros', trovao:'Trovão', chuva:'Chuva',
     mar:'Mar', gato:'Miado', agua:'Respingo', campainha:'Campainha',
     papel:'Papel', folhas:'Folhas', aplausos:'Aplausos', sino:'Sino',
-    cavalo:'Galope', risada:'Risada', vento:'Vento ambiente', 'vento-rajada':'Rajada'
+    cavalo:'Galope', risada:'Risada', vento:'Vento ambiente', 'vento-rajada':'Rajada',
+    ...Object.fromEntries(Object.entries(window.StorySoundExpanded || {}).map(([name, sound]) => [name, sound.label]))
   };
   const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

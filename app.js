@@ -82,11 +82,14 @@ const ambientEndRules = {
   mar: /saiu do mar|mar ficou para trás/
 };
 const recordings = new Map();
+const expandedSounds = window.StorySoundExpanded || {};
+const pendingRecordings = new Map();
+let playbackEpoch = 0;
 const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const file = `${name}.wav?v=071`;
+  const file = `${name}.wav?v=${Object.hasOwn(expandedSounds, name) ? "075" : "071"}`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
   return response.arrayBuffer();
@@ -97,7 +100,23 @@ const firstDownloads = new Map(recordingNames.map(name => [
   name, downloadRecording(name).catch(() => null)
 ]));
 
-async function prepareAudio() {
+function loadExpandedRecording(name) {
+  if (recordings.has(name)) return Promise.resolve(true);
+  if (!pendingRecordings.has(name)) {
+    const load = downloadRecording(name).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
+      recordings.set(name, buffer);
+      return true;
+    }).catch(() => false).finally(() => pendingRecordings.delete(name));
+    pendingRecordings.set(name, load);
+  }
+  return pendingRecordings.get(name);
+}
+
+async function prepareAudio(name) {
+  if (Object.hasOwn(expandedSounds, name)) {
+    await Promise.all([audio(), loadExpandedRecording(name)]);
+    return;
+  }
   const resumed = audio();
   if (!audioPreparation) {
     audioPreparation = Promise.all(recordingNames.map(async name => {
@@ -145,6 +164,7 @@ function playRecording(name, loop = false, background = loop) {
 }
 
 function stopRecordedEffects() {
+  playbackEpoch++;
   for (const source of playingEffects) source.stop();
   playingEffects.clear();
 }
@@ -201,6 +221,35 @@ const ambientStartRules = [
   ['mar', /ondas do mar|à beira do mar/],
   ['vento', /vento soprava/]
 ];
+const expandedRules = Object.entries(expandedSounds).map(([name, sound]) => [
+  name, new RegExp('(?<![\\p{L}\\p{N}])(?:' + sound.pattern + ')(?![\\p{L}\\p{N}])', 'u')
+]);
+const relatedEffects = [
+  ['passos-neve', 'passos'], ['bicicleta', 'campainha'], ['barco', 'buzina'],
+  ['galo', 'passaros'], ['grilo', 'passaros']
+];
+
+function matchedEffects(clause) {
+  const sounds = [...expandedRules, ...rules].map(([name, rule]) => [name, effectPosition(name, rule, clause)])
+    .filter(([, position]) => position >= 0);
+  return sounds.filter(([name]) => !relatedEffects.some(([specific, general]) =>
+    name === general && sounds.some(([sound]) => sound === specific)));
+}
+
+function warmExpandedRecordings(text) {
+  if (!$('effects').checked) return;
+  const needed = new Set();
+  for (const clause of text.toLowerCase().split(clauseSeparator)) {
+    if (excludedClause.test(clause) || /^\s*se\b/.test(clause)) continue;
+    for (const [name, pattern] of expandedRules) {
+      if (pattern.test(clause) && !recordings.has(name)) needed.add(name);
+      if (needed.size >= 3) break;
+    }
+    if (needed.size >= 3) break;
+  }
+  for (const name of needed) loadExpandedRecording(name);
+}
+
 const excludedClause = /\b(não|nunca|nem|imaginou|sonhou|talvez|se pudesse)\b/;
 
 function effectPosition(name, rule, clause) {
@@ -246,8 +295,9 @@ profiles?.setSuggestions(text => {
   const hints = [];
   for (const clause of text.toLowerCase().split(clauseSeparator)) {
     if (excludedClause.test(clause) || /^\s*se\b/.test(clause)) continue;
-    const exact = [...rules, ...ambientStartRules].map(([name, rule]) => [name, effectPosition(name, rule, clause)])
-      .filter(([, index]) => index >= 0).sort((a, b) => a[1] - b[1]);
+    const exact = [...matchedEffects(clause),
+      ...ambientStartRules.map(([name, rule]) => [name, effectPosition(name, rule, clause)]).filter(([, index]) => index >= 0)
+    ].sort((a, b) => a[1] - b[1]);
     matches.push(...exact.map(([name]) => name));
     for (const [rule, names] of suggestionHints) {
       if (rule.test(clause)) hints.push(...names);
@@ -272,7 +322,7 @@ async function playShortPreview(name, signal) {
     }
   };
   check();
-  await prepareAudio();
+  await prepareAudio(name);
   check();
   stopAmbient(true);
   stopRecordedEffects();
@@ -300,14 +350,32 @@ window.StorySoundBooks?.setPreviewPlayer(playShortPreview);
 
 const sceneTimers = new Set();
 let nextSceneSound = 0;
+let sceneLoad;
 
 function clearSceneSounds() {
   for (const timer of sceneTimers) clearTimeout(timer);
   sceneTimers.clear();
   nextSceneSound = 0;
+  sceneLoad = undefined;
 }
 
-function scheduleSceneSounds(scenes, decisions) {
+function scheduleSceneSounds(scenes, decisions, prepared = false) {
+  if (!prepared) {
+    const missing = [...new Set(scenes.flatMap(scene => scene.sounds))]
+      .filter(name => Object.hasOwn(expandedSounds, name) && !recordings.has(name));
+    if (missing.length || sceneLoad) {
+      const epoch = playbackEpoch;
+      const task = Promise.all([sceneLoad, ...missing.map(loadExpandedRecording)]).then(() => {
+        if (epoch !== playbackEpoch) return;
+        const notes = [];
+        scheduleSceneSounds(scenes, notes, true);
+        if (notes.length) log(notes.join('\n'));
+      }).finally(() => { if (sceneLoad === task) sceneLoad = undefined; });
+      sceneLoad = task;
+      decisions.push('Preparando gravações da cena.');
+      return;
+    }
+  }
   const spacingMs = 200;
   for (const scene of scenes) {
     decisions.push('Perfil · ' + scene.detail);
@@ -422,8 +490,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
       scheduleSceneSounds(scenes, decisions);
       continue;
     }
-    const effects = rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
-      .filter(([, index]) => index >= 0)
+    const effects = matchedEffects(clause)
       .sort((a, b) => {
         if (mode !== 'rich' && bookContext) {
           const preference = Number(bookContext.prefers(b[0])) - Number(bookContext.prefers(a[0]));
@@ -461,6 +528,26 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
       else if (mode === 'rich' ? clauseCount >= 3 : count >= 1) decisions.push(name + ': limite de efeitos do modo.');
       else if (mode === 'soft' && ['passos', 'risada', 'vento-rajada'].includes(name)) decisions.push(name + ': desativado no modo Suave.');
       else if (now - (last.get(name) ?? -Infinity) < (mode === 'rich' ? 1800 : 4500)) decisions.push(name + ': repetição recente.');
+      else if (Object.hasOwn(expandedSounds, name) && !recordings.has(name)) {
+        const epoch = playbackEpoch;
+        const session = rec;
+        last.set(name, now);
+        count++;
+        clauseCount++;
+        decisions.push(name + ': preparando gravação.');
+        loadExpandedRecording(name).then(loaded => {
+          if (epoch !== playbackEpoch || session !== rec || !$('effects').checked) return;
+          if (loaded && playRecording(name)) {
+            last.set(name, performance.now());
+            const timing = receivedAt === undefined ? '' :
+              ' · transcrição → agendamento: ' + Math.round(performance.now() - receivedAt) + ' ms';
+            log('Efeito: ' + name + timing);
+          } else {
+            if (last.get(name) === now) last.delete(name);
+            log(name + ': gravação indisponível.');
+          }
+        });
+      }
       else if (!playRecording(name)) decisions.push(name + ': gravação indisponível.');
       else {
         last.set(name, now);
@@ -558,8 +645,9 @@ soundPreview.onclick = async event => {
   const status = $('sound-preview-status');
   window.StorySoundBooks?.stopPreview();
   soundPreview.disabled = true;
+  if (Object.hasOwn(expandedSounds, name)) status.textContent = 'Carregando ' + label.toLowerCase() + '…';
   try {
-    await prepareAudio();
+    await prepareAudio(name);
     if (recordedAmbiences.has(name)) {
       if (ambientName === name) {
         stopAmbient();
@@ -610,7 +698,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.4\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.5\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -705,6 +793,7 @@ async function startReading(stage = '') {
           process(text, receivedAt, state?.played);
         } else {
           $('transcript').textContent = text;
+          warmExpandedRecordings(text);
           if ($('intensity').value === 'rich' && (captureStage || !profiles?.hasProfiles())) trackPartialResult(i, text);
         }
       }
