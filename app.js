@@ -698,7 +698,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.5\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.6\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
