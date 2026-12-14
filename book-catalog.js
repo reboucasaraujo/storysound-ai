@@ -102,6 +102,8 @@
     books = data.livros.map(book => ({ ...book, key: normalize(book.titulo) }))
       .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
     descriptions = data.sons;
+    const titles = get('profile-titles');
+    if (titles) titles.replaceChildren(...books.map(book => new Option(book.titulo)));
     search.disabled = false;
     select.disabled = false;
     let saved;

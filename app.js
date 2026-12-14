@@ -245,6 +245,14 @@ const earlyRules = [
   ['latido', /\b(?:cachorr[oa]s?|cã(?:o|es)) (?:latiu|latiram|latia|latiam)\b/],
   ['uivo', /\blobos? (?:uivou|uivaram|uivava|uivavam)\b/]
 ];
+const profiles = window.StorySoundProfiles;
+profiles?.setSuggestions(text => {
+  const clause = text.toLowerCase();
+  if (excludedClause.test(clause)) return [];
+  const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
+  return [...(environment ? [environment] : []),
+    ...rules.filter(([name, rule]) => effectPosition(name, rule, clause) >= 0).map(([name]) => name)];
+});
 const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b/;
 const earlyConfirmationMs = 180;
 const partialResults = new Map();
@@ -320,7 +328,11 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
 
   for (const clause of text.toLowerCase().split(clauseSeparator)) {
     let clauseCount = 0;
-    const effects = rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
+    const rejected = excludedClause.test(clause) || /^\s*se\b/.test(clause);
+    const scene = !captureStage && receivedAt !== undefined && !rejected ? profiles?.match(clause) : null;
+    if (scene) decisions.push('Perfil · ' + scene.detail);
+    const recordedEnvironment = scene && recordedAmbiences.has(scene.effect) ? scene.effect : '';
+    const effects = scene ? (recordedEnvironment ? [] : [[scene.effect, 0]]) : rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
       .filter(([, index]) => index >= 0)
       .sort((a, b) => {
         if (mode !== 'rich' && bookContext) {
@@ -330,8 +342,8 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
         return a[1] - b[1];
       });
     const ending = ambientEndRules[ambientName]?.test(clause);
-    const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
-    if (excludedClause.test(clause)) {
+    const environment = scene ? recordedEnvironment : ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
+    if (rejected) {
       if (effects.length || ending || environment) decisions.push('Trecho ignorado por negação ou hipótese.');
       continue;
     }
@@ -507,7 +519,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.5.0\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.0\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -521,6 +533,7 @@ $('copy-log').onclick = async () => {
 };
 
 function finishReading(status) {
+  profiles?.setReading(false);
   clearPartialResults();
   if (captureStage) {
     log('Fim da etapa · ' + captureStages[captureStage]);
@@ -540,6 +553,10 @@ function finishReading(status) {
 }
 
 async function startReading(stage = '') {
+  if (profiles?.isDictating()) {
+    $('status').textContent = 'Encerre o ditado no Modo editor antes de iniciar a leitura.';
+    return;
+  }
   if (active) {
     const session = rec;
     finishReading('Sessão encerrada');
@@ -559,6 +576,10 @@ async function startReading(stage = '') {
   if (stage) captureStatus.textContent = 'Preparando etapa…';
   try {
     await prepareAudio();
+    if (profiles?.isDictating()) {
+      $('status').textContent = 'Encerre o ditado no Modo editor antes de iniciar a leitura.';
+      return;
+    }
     if (withRain && !recordings.has('chuva')) {
       captureStatus.textContent = 'A gravação de chuva não carregou. Tente iniciar a etapa novamente.';
       $('status').textContent = 'Pronto para começar';
@@ -592,7 +613,7 @@ async function startReading(stage = '') {
           process(text, receivedAt, state?.played);
         } else {
           $('transcript').textContent = text;
-          if ($('intensity').value === 'rich') trackPartialResult(i, text);
+          if ($('intensity').value === 'rich' && (captureStage || !profiles?.hasProfiles())) trackPartialResult(i, text);
         }
       }
     };
@@ -612,6 +633,8 @@ async function startReading(stage = '') {
     session.start();
     rec = session;
     active = true;
+    profiles?.reset();
+    profiles?.setReading(true);
     captureStage = stage;
     if (stage) {
       if (withRain) ambience('chuva');

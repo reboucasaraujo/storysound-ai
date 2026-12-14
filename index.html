@@ -10,6 +10,36 @@
 <div id="book-suggestions"></div>
 <a id="book-source" target="_blank" rel="noopener" hidden>Fonte do título</a>
 </details></section>
+<section><details id="reading-profiles">
+<summary>Modo editor · perfis locais</summary>
+<p>O texto e as cenas ficam neste navegador. Exporte um backup para guardar ou transferir.</p>
+<label for="profile-use">Perfil para a leitura</label>
+<select id="profile-use"></select>
+<label for="profile-open">Editar perfil</label>
+<select id="profile-open"></select>
+<label for="profile-title">Título</label>
+<input id="profile-title" type="text" size="24" list="profile-titles">
+<datalist id="profile-titles"></datalist>
+<label for="profile-edition">Autor, edição ou ISBN</label>
+<input id="profile-edition" type="text" size="24">
+<label for="profile-text">Texto do livro</label>
+<button type="button" id="profile-mic">Ditar texto</button>
+<textarea id="profile-text" rows="7" placeholder="Dite, cole ou revise o texto"></textarea>
+<button type="button" id="profile-from-text">Usar texto selecionado na cena</button>
+<label for="profile-anchor">Frase de referência da cena</label>
+<textarea id="profile-anchor" rows="2" placeholder="Use um trecho curto que distinga a cena"></textarea>
+<label for="profile-effect">Som</label>
+<select id="profile-effect"><option value="">Escolher som</option></select>
+<label for="profile-variants">Transcrições alternativas da cena, uma por linha</label>
+<textarea id="profile-variants" rows="2" placeholder="Ex.: o lobo e vou"></textarea>
+<button type="button" id="profile-add">Marcar cena</button>
+<ol id="profile-scenes"></ol>
+<button type="button" id="profile-save">Salvar perfil</button>
+<button type="button" id="profile-export">Exportar backup</button>
+<label for="profile-import">Importar backup</label>
+<input type="file" id="profile-import" accept=".json,application/json">
+<p role="status" id="profile-status"></p>
+</details></section>
 <section aria-labelledby="volume-heading">
 <h2 id="volume-heading">Volumes</h2>
 <label><strong>Efeitos pontuais</strong> <span id="v">65%</span><br><small>Latido, uivo, batidas e outros · até 120%</small>
@@ -62,4 +92,4 @@
 <section><strong>Diagnóstico</strong><p id="transcript" aria-live="polite">Nenhuma frase reconhecida.</p><div id="log"></div>
 <button type="button" id="copy-log">Copiar diagnóstico</button>
 <p id="copy-log-status" role="status"></p>
-<textarea id="copy-log-text" aria-label="Diagnóstico para copiar" rows="6" readonly hidden></textarea></section><button id="install" hidden>Instalar aplicativo</button><p><small>v0.5.0 · Motor de regras. <a href="audio/creditos.html?v=050" style="color:inherit">Créditos das gravações</a>. O reconhecimento do navegador pode enviar áudio ao provedor do serviço.</small></p></main><script src="book-catalog.js?v=050"></script><script src="app.js?v=050"></script></html>
+<textarea id="copy-log-text" aria-label="Diagnóstico para copiar" rows="6" readonly hidden></textarea></section><button id="install" hidden>Instalar aplicativo</button><p><small>v0.7.0 · Motor de regras. <a href="audio/creditos.html?v=050" style="color:inherit">Créditos das gravações</a>. O reconhecimento do navegador pode enviar áudio ao provedor do serviço.</small></p></main><script src="book-catalog.js?v=070"></script><script src="reading-profiles.js?v=070"></script><script src="app.js?v=070"></script></html>
