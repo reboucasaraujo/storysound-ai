@@ -73,7 +73,7 @@ function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+d
 const recordingLevels = {
   latido: 1.01, 'latido-2': 1, uivo: 0.52, batidas: 0.97, 'batidas-2': 1,
   passos: 0.72, 'passos-2': 0.72, porta: 1, passaros: 1, trovao: 1,
-  chuva: 0.48, mar: 0.62
+  chuva: 0.48, mar: 0.62, gato: 1, agua: 1, campainha: 1, papel: 1, folhas: 0.78, aplausos: 1
 };
 const alternateRecordings = { latido: 'latido-2', batidas: 'batidas-2', passos: 'passos-2' };
 const lastRecording = new Map();
@@ -162,9 +162,7 @@ function stopRecordedEffects() {
 }
 
 const sounds = {
-  gato: () => tone(700, 300, 0.65, 0, 'triangle'),
   sino: () => { tone(880, 870, 1); tone(1320, 1310, 0.7, 0, 'sine', 0.12); },
-  agua: () => noise(1.2, 2300, 0.35),
   vento: () => noise(2, 500, 0.4),
   cavalo: () => { for (let i = 0; i < 6; i++) tone(100, 45, 0.09, i * 0.16, 'triangle'); },
   risada: () => { for (let i = 0; i < 4; i++) tone(440, 300, 0.15, i * 0.2, 'triangle'); }
@@ -205,10 +203,14 @@ const rules = [
   ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],
   ['trovao', /\b(?:trovejou|trovejava|trov[aã]o|trovões)\b/],
   ['porta', /\bporta (?:rangeu|rangel|rangia|se abriu|abriu)\b/],
-  ['gato', /miou|miando/],
+  ['gato', /\b(?:miou|miaram|miava|miando)\b/],
   ['sino', /sino (tocou|soou)|badaladas/],
   ['passos', /\b(passos|caminhou|caminhavam?|correu|andou pela floresta)\b/],
-  ['agua', /mergulhou|espirrou água/],
+  ['agua', /\b(?:mergulhou|resping(?:ou|aram)|espirrou água|respingo de água|caiu na água)\b/],
+  ['campainha', /\b(?:a campainha (?:tocou|soou)|tocou a campainha)\b/],
+  ['papel', /\b(?:virou a página|amassou o papel|papel farfalhou)\b/],
+  ['folhas', /\b(?:as folhas (?:farfalharam|se agitaram)|folhas farfalhando)\b/],
+  ['aplausos', /\b(?:aplaudiu|aplaudiram|bateu palmas|bateram palmas)\b/],
   ['vento', /vento soprou|ventania/],
   ['cavalo', /galopou|galopando/],
   ['risada', /gargalhou|deu uma risada/]
@@ -307,6 +309,11 @@ function trackPartialResult(index, text) {
 
 function process(text, receivedAt, earlyPlayed = new Set()) {
   $('transcript').textContent = text;
+  const bookContext = window.StorySoundBooks;
+  if (bookContext?.offer(text)) {
+    log('Título de livro reconhecido: “' + text.trim() + '”');
+    return;
+  }
   const mode = $('intensity').value;
   let count = 0;
   const decisions = [...earlyPlayed].map(name => 'Efeito antecipado: ' + name);
@@ -315,7 +322,13 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
     let clauseCount = 0;
     const effects = rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
       .filter(([, index]) => index >= 0)
-      .sort((a, b) => a[1] - b[1]);
+      .sort((a, b) => {
+        if (mode !== 'rich' && bookContext) {
+          const preference = Number(bookContext.prefers(b[0])) - Number(bookContext.prefers(a[0]));
+          if (preference) return preference;
+        }
+        return a[1] - b[1];
+      });
     const ending = ambientEndRules[ambientName]?.test(clause);
     const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
     if (excludedClause.test(clause)) {
@@ -494,7 +507,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.4.3\n' + history.trimEnd();
+  const report = 'StorySound AI v0.5.0\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
