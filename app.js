@@ -116,7 +116,7 @@ async function prepareAudio() {
   await Promise.all([resumed, audioPreparation]);
 }
 
-function playRecording(name, loop = false) {
+function playRecording(name, loop = false, background = loop) {
   const alternate = alternateRecordings[name];
   const preferred = lastRecording.get(name) === name && alternate ? alternate : name;
   const fallback = preferred === name ? alternate : name;
@@ -132,7 +132,7 @@ function playRecording(name, loop = false) {
   g.gain.setValueAtTime(loop ? 0 : 1, start);
   if (loop) g.gain.linearRampToValueAtTime(1, start + 0.4);
   n.connect(g);
-  g.connect(loop ? ambientBus : master);
+  g.connect(background ? ambientBus : master);
   if (!loop) playingEffects.add(n);
   n.onended = () => {
     playingEffects.delete(n);
@@ -226,14 +226,98 @@ const earlyRules = [
   ['uivo', /\blobos? (?:uivou|uivaram|uivava|uivavam)\b/]
 ];
 const profiles = window.StorySoundProfiles;
-profiles?.setSuggestions(text => {
-  const clause = text.toLowerCase();
-  if (excludedClause.test(clause)) return [];
-  const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
-  return [...(environment ? [environment] : []),
-    ...rules.filter(([name, rule]) => effectPosition(name, rule, clause) >= 0).map(([name]) => name)];
-});
 const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b/;
+const suggestionHints = [
+  [/\bporta[ s]?\b/, ['porta', 'batidas', 'campainha']],
+  [/\b(?:lobo|lobos)\b/, ['uivo']],
+  [/\b(?:cachorro|cão|cães)\b/, ['latido']],
+  [/\b(?:gato|gata)\b/, ['gato']],
+  [/\b(?:tempestade|temporal|chuva|relâmpago)\b/, ['chuva', 'trovao', 'vento-rajada']],
+  [/\b(?:praia|ondas|oceano|mar)\b/, ['mar', 'agua', 'vento']],
+  [/\b(?:cavalo|cavalos|cascos)\b/, ['cavalo']],
+  [/\b(?:vento|rajada|ventania)\b/, ['vento-rajada', 'vento', 'folhas']],
+  [/\b(?:floresta|bosque|galhos)\b/, ['folhas', 'passaros', 'passos']],
+  [/\b(?:livro|página|papel)\b/, ['papel']],
+  [/\b(?:gargalhada|risada)\b/, ['risada']],
+  [/\b(?:sino|campainha)\b/, ['sino', 'campainha']]
+];
+profiles?.setSuggestions(text => {
+  const matches = [];
+  const hints = [];
+  for (const clause of text.toLowerCase().split(clauseSeparator)) {
+    if (excludedClause.test(clause) || /^\s*se\b/.test(clause)) continue;
+    const exact = [...rules, ...ambientStartRules].map(([name, rule]) => [name, effectPosition(name, rule, clause)])
+      .filter(([, index]) => index >= 0).sort((a, b) => a[1] - b[1]);
+    matches.push(...exact.map(([name]) => name));
+    for (const [rule, names] of suggestionHints) {
+      if (rule.test(clause)) hints.push(...names);
+    }
+  }
+  return [...new Set([...matches, ...hints])];
+});
+
+profiles?.setPreview(async name => {
+  const background = recordedAmbiences.has(name);
+  const enabled = $(background ? 'ambient' : 'effects').checked;
+  const volume = Number($(background ? 'ambient-volume' : 'volume').value);
+  if (!enabled || !volume || active) throw new Error();
+  await prepareAudio();
+  if (active) throw new Error();
+  stopAmbient(true);
+  stopRecordedEffects();
+  const source = playRecording(name, false, background);
+  if (!source) throw new Error();
+  const end = ctx.currentTime + Math.min(2.6, source.n.buffer.duration);
+  if (end < ctx.currentTime + source.n.buffer.duration) {
+    source.g.gain.setTargetAtTime(0, end - 0.12, 0.025);
+    source.n.stop(end);
+  }
+  return new Promise(resolve => source.n.addEventListener('ended', resolve, { once:true }));
+});
+
+const sceneTimers = new Set();
+let nextSceneSound = 0;
+
+function clearSceneSounds() {
+  for (const timer of sceneTimers) clearTimeout(timer);
+  sceneTimers.clear();
+  nextSceneSound = 0;
+}
+
+function scheduleSceneSounds(scenes, decisions) {
+  const spacingMs = 200;
+  for (const scene of scenes) {
+    decisions.push('Perfil · ' + scene.detail);
+    if (!scene.sounds.length) decisions.push('Cena marcada sem som.');
+    for (const name of scene.sounds) {
+      const background = recordedAmbiences.has(name);
+      const enabled = () => $(background ? 'ambient' : 'effects').checked;
+      if (!enabled()) { decisions.push(name + ': reprodução desativada.'); continue; }
+      const alternate = alternateRecordings[name];
+      if (!recordings.has(name) && !(alternate && recordings.has(alternate))) {
+        decisions.push(name + ': gravação indisponível.');
+        continue;
+      }
+      const now = performance.now();
+      const delay = Math.max(0, nextSceneSound - now);
+      nextSceneSound = now + delay + spacingMs;
+      const play = () => {
+        if (!enabled()) return;
+        if (background) ambience(name);
+        else {
+          playRecording(name);
+          last.set(name, performance.now());
+        }
+      };
+      if (delay === 0) play();
+      else {
+        const timer = setTimeout(() => { sceneTimers.delete(timer); play(); }, delay);
+        sceneTimers.add(timer);
+      }
+      decisions.push('Som marcado: ' + name + (delay ? ' · em ' + Math.round(delay) + ' ms' : ''));
+    }
+  }
+}
 const earlyConfirmationMs = 180;
 const partialResults = new Map();
 
@@ -309,10 +393,13 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
   for (const clause of text.toLowerCase().split(clauseSeparator)) {
     let clauseCount = 0;
     const rejected = excludedClause.test(clause) || /^\s*se\b/.test(clause);
-    const scene = !captureStage && receivedAt !== undefined && !rejected ? profiles?.match(clause) : null;
-    if (scene) decisions.push('Perfil · ' + scene.detail);
-    const recordedEnvironment = scene && recordedAmbiences.has(scene.effect) ? scene.effect : '';
-    const effects = scene ? (recordedEnvironment ? [] : [[scene.effect, 0]]) : rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
+    const scenes = !captureStage && receivedAt !== undefined ? profiles?.match(clause) : undefined;
+    if (scenes?.length) {
+      if (ambientEndRules[ambientName]?.test(clause)) stopAmbient();
+      scheduleSceneSounds(scenes, decisions);
+      continue;
+    }
+    const effects = rules.map(([name, rule]) => [name, effectPosition(name, rule, clause)])
       .filter(([, index]) => index >= 0)
       .sort((a, b) => {
         if (mode !== 'rich' && bookContext) {
@@ -322,7 +409,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
         return a[1] - b[1];
       });
     const ending = ambientEndRules[ambientName]?.test(clause);
-    const environment = scene ? recordedEnvironment : ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
+    const environment = ambientStartRules.find(([, rule]) => rule.test(clause))?.[0];
     if (rejected) {
       if (effects.length || ending || environment) decisions.push('Trecho ignorado por negação ou hipótese.');
       continue;
@@ -498,7 +585,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.1\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.2\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -512,6 +599,7 @@ $('copy-log').onclick = async () => {
 };
 
 function finishReading(status) {
+  clearSceneSounds();
   profiles?.setReading(false);
   clearPartialResults();
   if (captureStage) {
