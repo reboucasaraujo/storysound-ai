@@ -89,7 +89,8 @@ const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const file = `${name}.wav?v=${Object.hasOwn(expandedSounds, name) ? "075" : "071"}`;
+  const revision = name === 'sopro' ? '078' : (Object.hasOwn(expandedSounds, name) ? '075' : '071');
+  const file = `${name}.wav?v=${revision}`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
   return response.arrayBuffer();
@@ -698,7 +699,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.7\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.8\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
