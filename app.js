@@ -256,24 +256,47 @@ profiles?.setSuggestions(text => {
   return [...new Set([...matches, ...hints])];
 });
 
-profiles?.setPreview(async name => {
+function previewNeedsVolume(background) {
+  return !$(background ? 'ambient' : 'effects').checked ||
+    Number($(background ? 'ambient-volume' : 'volume').value) === 0;
+}
+
+async function playShortPreview(name, signal) {
   const background = recordedAmbiences.has(name);
-  const enabled = $(background ? 'ambient' : 'effects').checked;
-  const volume = Number($(background ? 'ambient-volume' : 'volume').value);
-  if (!enabled || !volume || active) throw new Error();
+  const check = () => {
+    signal?.throwIfAborted();
+    if (active) throw new Error('Encerre a leitura para ouvir a prévia.');
+    if (previewNeedsVolume(background)) {
+      throw new Error(background ? 'Ative a ambientação e ajuste seu volume para ouvir.' :
+        'Ative os efeitos pontuais e ajuste seu volume para ouvir.');
+    }
+  };
+  check();
   await prepareAudio();
-  if (active) throw new Error();
+  check();
   stopAmbient(true);
   stopRecordedEffects();
   const source = playRecording(name, false, background);
-  if (!source) throw new Error();
-  const end = ctx.currentTime + Math.min(2.6, source.n.buffer.duration);
-  if (end < ctx.currentTime + source.n.buffer.duration) {
-    source.g.gain.setTargetAtTime(0, end - 0.12, 0.025);
-    source.n.stop(end);
+  if (!source) throw new Error('Gravação indisponível.');
+  const { n, g } = source;
+  const limit = 2.6;
+  if (n.buffer.duration > limit) {
+    const end = ctx.currentTime + limit;
+    g.gain.setTargetAtTime(0, end - 0.12, 0.025);
+    n.stop(end);
   }
-  return new Promise(resolve => source.n.addEventListener('ended', resolve, { once:true }));
-});
+  await new Promise(resolve => {
+    const cancel = () => n.stop();
+    signal?.addEventListener('abort', cancel, { once:true });
+    n.addEventListener('ended', () => {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    }, { once:true });
+  });
+}
+
+profiles?.setPreview(playShortPreview);
+window.StorySoundBooks?.setPreviewPlayer(playShortPreview);
 
 const sceneTimers = new Set();
 let nextSceneSound = 0;
@@ -533,6 +556,7 @@ soundPreview.onclick = async event => {
   const name = button.dataset.sound;
   const label = button.textContent;
   const status = $('sound-preview-status');
+  window.StorySoundBooks?.stopPreview();
   soundPreview.disabled = true;
   try {
     await prepareAudio();
@@ -542,7 +566,7 @@ soundPreview.onclick = async event => {
         status.textContent = 'Ambiente encerrado.';
       } else if (!recordings.has(name)) {
         status.textContent = 'Gravação indisponível.';
-      } else if (!$('ambient').checked || Number($('ambient-volume').value) === 0) {
+      } else if (previewNeedsVolume(true)) {
         status.textContent = 'Ative a ambientação e ajuste seu volume para ouvir a gravação.';
       } else {
         ambience(name);
@@ -551,7 +575,7 @@ soundPreview.onclick = async event => {
       return;
     }
 
-    if (!$('effects').checked || Number($('volume').value) === 0) {
+    if (previewNeedsVolume(false)) {
       status.textContent = 'Ative os efeitos pontuais e ajuste seu volume para ouvir a gravação.';
       return;
     }
@@ -570,6 +594,7 @@ const captureButton = $('capture-start');
 const captureStatus = $('capture-status');
 
 function syncCaptureControls(busy = false) {
+  window.StorySoundBooks?.setReading(busy || active);
   $('start').disabled = busy || !voiceAvailable;
   captureSelect.disabled = busy || active || !voiceAvailable;
   captureButton.disabled = busy || !voiceAvailable || (active && !captureStage);
@@ -585,7 +610,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.3\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.4\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';

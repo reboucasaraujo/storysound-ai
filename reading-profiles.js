@@ -316,6 +316,7 @@
   function hear(sound) {
     if (reading || previewing || (recognizer && recognizer !== guidedSpeech)) return;
     previewing = true;
+    window.StorySoundBooks?.setDictating(true);
     pauseGuide(async () => {
       try {
         guideStatus('Ouvindo ' + effects[sound] + '…');
@@ -325,6 +326,7 @@
         guideStatus('Não foi possível ouvir esse som. Confira os controles de volume.');
       } finally {
         previewing = false;
+        window.StorySoundBooks?.setDictating(Boolean(recognizer));
         guideButton();
       }
     });
@@ -333,6 +335,7 @@
   function resumeGuide() {
     const speech = new Engine();
     guidedSpeech = recognizer = speech;
+    window.StorySoundBooks?.setDictating(true);
     speech.lang = 'pt-BR';
     speech.continuous = true;
     speech.interimResults = true;
@@ -367,6 +370,7 @@
       $('guide-live').hidden = true;
       guidedSpeech = recognizer = null;
       if (keepListening) { resumeGuide(); return; }
+      window.StorySoundBooks?.setDictating(previewing);
       const callback = afterPause;
       afterPause = undefined;
       guideButton();

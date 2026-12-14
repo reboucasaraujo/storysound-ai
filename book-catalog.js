@@ -7,6 +7,9 @@
   const select = get('book-choice');
   const status = get('book-status');
   const suggestions = get('book-suggestions');
+  const preview = get('book-preview');
+  const previewButtons = get('book-preview-buttons');
+  const previewStatus = get('book-preview-status');
   const confirm = get('confirm-book');
   const source = get('book-source');
   const storageKey = 'storysound.book';
@@ -25,6 +28,46 @@
   let selected;
   let pending;
   let preferences = new Set();
+  let player;
+  let previewRequest;
+  let reading = false;
+  let dictating = false;
+
+  function updatePreviewStatus(text) {
+    previewStatus.textContent = text;
+    previewStatus.hidden = !text;
+  }
+
+  function stopPreview() {
+    previewRequest?.abort();
+    previewRequest = undefined;
+    updatePreviewStatus('');
+  }
+
+  function syncPreview() {
+    const blocked = reading || dictating;
+    preview.disabled = blocked || !player;
+    if (blocked) stopPreview();
+    if (!preview.hidden && blocked) updatePreviewStatus('Encerre a leitura ou o ditado para ouvir as prévias.');
+    else if (!previewRequest) updatePreviewStatus('');
+  }
+
+  previewButtons.onclick = async event => {
+    const button = event.target.closest('button[data-sound]');
+    if (!button || preview.disabled) return;
+    stopPreview();
+    const request = new AbortController();
+    previewRequest = request;
+    updatePreviewStatus('Ouvindo ' + button.dataset.label.toLowerCase() + '…');
+    try {
+      await player(button.dataset.sound, request.signal);
+      if (previewRequest === request) updatePreviewStatus('');
+    } catch (error) {
+      if (previewRequest === request) updatePreviewStatus(error.message || 'Não foi possível ouvir a gravação.');
+    } finally {
+      if (previewRequest === request) previewRequest = undefined;
+    }
+  };
 
   function normalize(text) {
     return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
@@ -45,6 +88,7 @@
   }
 
   function choose(book) {
+    stopPreview();
     selected = book;
     pending = undefined;
     confirm.hidden = true;
@@ -54,13 +98,29 @@
       else localStorage.removeItem(storageKey);
     } catch {}
     status.textContent = book ? 'Livro selecionado: ' + book.titulo : '';
-    const available = book?.sons.filter(name => playable.has(engineSound[name] || name)) || [];
+    const available = new Map();
+    for (const name of book?.sons || []) {
+      const sound = engineSound[name] || name;
+      if (playable.has(sound) && !available.has(sound)) available.set(sound, descriptions[name]);
+    }
     const other = book?.sons.filter(name => !playable.has(engineSound[name] || name)) || [];
+    preview.hidden = !available.size;
+    previewButtons.replaceChildren(...Array.from(available, ([sound, label]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.sound = sound;
+      button.dataset.label = label;
+      button.textContent = '▶ ' + label;
+      button.setAttribute('aria-label', 'Ouvir ' + label.toLowerCase());
+      return button;
+    }));
+    syncPreview();
     suggestions.replaceChildren();
-    for (const [heading, names] of [['Sons disponíveis', available], ['Outros sons sugeridos pelo catálogo', other]]) {
-      if (!names.length) continue;
+    if (other.length) {
       const paragraph = document.createElement('p');
-      paragraph.textContent = heading + ': ' + names.map(name => descriptions[name]).join(', ') + '.';
+      const heading = document.createElement('strong');
+      heading.textContent = 'Ainda sem gravação';
+      paragraph.append(heading, document.createElement('br'), other.map(name => descriptions[name]).join(', ') + '.');
       suggestions.append(paragraph);
     }
     source.hidden = true;
@@ -81,6 +141,10 @@
   confirm.onclick = () => { if (pending) choose(pending); };
 
   window.StorySoundBooks = {
+    setPreviewPlayer(play) { player = play; syncPreview(); },
+    setReading(value) { reading = value; syncPreview(); },
+    setDictating(value) { dictating = value; syncPreview(); },
+    stopPreview,
     prefers: effect => preferences.has(effect),
     offer(text) {
       const title = normalize(text).match(/^(?:vou ler(?: o livro)?|estou lendo(?: o livro)?|(?:o livro|a historia) se chama) (.+)$/)?.[1];
