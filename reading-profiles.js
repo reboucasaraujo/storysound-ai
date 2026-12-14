@@ -5,7 +5,8 @@
     latido:'Latido', uivo:'Uivo', batidas:'Batidas na porta', passos:'Passos',
     porta:'Porta rangendo', passaros:'Pássaros', trovao:'Trovão', chuva:'Chuva',
     mar:'Mar', gato:'Miado', agua:'Respingo', campainha:'Campainha',
-    papel:'Papel', folhas:'Folhas', aplausos:'Aplausos'
+    papel:'Papel', folhas:'Folhas', aplausos:'Aplausos', sino:'Sino',
+    cavalo:'Galope', risada:'Risada', vento:'Vento ambiente', 'vento-rajada':'Rajada'
   };
   const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

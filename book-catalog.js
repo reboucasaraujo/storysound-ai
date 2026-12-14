@@ -16,7 +16,8 @@
   };
   const playable = new Set([
     'latido', 'uivo', 'batidas', 'passos', 'porta', 'passaros', 'trovao', 'chuva',
-    'mar', 'gato', 'agua', 'campainha', 'papel', 'folhas', 'aplausos'
+    'mar', 'gato', 'agua', 'campainha', 'papel', 'folhas', 'aplausos',
+    'vento', 'sino', 'cavalo', 'risada'
   ]);
 
   let books = [];

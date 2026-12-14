@@ -67,17 +67,15 @@ function audio() {
   return ctx.resume();
 }
 function log(s){$('log').textContent=(new Date().toLocaleTimeString()+' — '+s+'\n'+$('log').textContent).slice(0,5000)}
-function noise(seconds,filter=1200,level=.3,loop=false){let b=ctx.createBuffer(1,ctx.sampleRate*seconds,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=b;n.loop=loop;f.type='lowpass';f.frequency.value=filter;g.gain.value=level;n.connect(f).connect(g).connect(loop ? ambientBus : master);n.start();if(!loop){g.gain.setTargetAtTime(0,ctx.currentTime+seconds*.65,.12);n.stop(ctx.currentTime+seconds)}return {n,g}}
-function tone(freq,end,dur,delay=0,type='sine',level=.3){let t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(level,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur)}
-// The loudest 100 ms of each raw recorded effect is matched to an RMS near 0.23.
-const recordingLevels = {
-  latido: 1.01, 'latido-2': 1, uivo: 0.52, batidas: 0.97, 'batidas-2': 1,
-  passos: 0.72, 'passos-2': 0.72, porta: 1, passaros: 1, trovao: 1,
-  chuva: 0.48, mar: 0.62, gato: 1, agua: 1, campainha: 1, papel: 1, folhas: 0.78, aplausos: 1
-};
+const recordingNames = [
+  'agua', 'aplausos', 'batidas', 'batidas-2', 'campainha', 'cavalo',
+  'chuva', 'folhas', 'gato', 'latido', 'latido-2', 'mar',
+  'papel', 'passaros', 'passos', 'passos-2', 'porta', 'risada',
+  'sino', 'trovao', 'uivo', 'vento', 'vento-rajada'
+];
 const alternateRecordings = { latido: 'latido-2', batidas: 'batidas-2', passos: 'passos-2' };
 const lastRecording = new Map();
-const recordedAmbiences = new Set(['chuva', 'mar']);
+const recordedAmbiences = new Set(['chuva', 'mar', 'vento']);
 const ambientEndRules = {
   chuva: /chuva (parou|cessou|passou)|parou de chover/,
   vento: /vento parou/,
@@ -88,21 +86,21 @@ const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const file = name === 'porta' ? 'porta.wav?v=041' : `${name}.wav`;
+  const file = `${name}.wav?v=071`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
   return response.arrayBuffer();
 }
 
 // Start retrieving the small pack while the reader opens the app.
-const firstDownloads = new Map(Object.keys(recordingLevels).map(name => [
+const firstDownloads = new Map(recordingNames.map(name => [
   name, downloadRecording(name).catch(() => null)
 ]));
 
 async function prepareAudio() {
   const resumed = audio();
   if (!audioPreparation) {
-    audioPreparation = Promise.all(Object.keys(recordingLevels).map(async name => {
+    audioPreparation = Promise.all(recordingNames.map(async name => {
       if (recordings.has(name)) return;
       const download = firstDownloads.get(name);
       firstDownloads.delete(name);
@@ -131,22 +129,12 @@ function playRecording(name, loop = false) {
   const start = ctx.currentTime;
   n.buffer = buffer;
   n.loop = loop;
-  g.gain.setValueAtTime(loop ? 0 : recordingLevels[selected], start);
-  if (loop) g.gain.linearRampToValueAtTime(recordingLevels[selected], start + 0.4);
-  let softener;
-  if (name === 'passos') {
-    softener = ctx.createBiquadFilter();
-    softener.type = 'highshelf';
-    softener.frequency.value = 2200;
-    softener.gain.value = -7;
-    n.connect(softener).connect(g);
-  } else {
-    n.connect(g);
-  }
+  g.gain.setValueAtTime(loop ? 0 : 1, start);
+  if (loop) g.gain.linearRampToValueAtTime(1, start + 0.4);
+  n.connect(g);
   g.connect(loop ? ambientBus : master);
   if (!loop) playingEffects.add(n);
   n.onended = () => {
-    softener?.disconnect();
     playingEffects.delete(n);
     n.disconnect();
     g.disconnect();
@@ -161,12 +149,6 @@ function stopRecordedEffects() {
   playingEffects.clear();
 }
 
-const sounds = {
-  sino: () => { tone(880, 870, 1); tone(1320, 1310, 0.7, 0, 'sine', 0.12); },
-  vento: () => noise(2, 500, 0.4),
-  cavalo: () => { for (let i = 0; i < 6; i++) tone(100, 45, 0.09, i * 0.16, 'triangle'); },
-  risada: () => { for (let i = 0; i < 4; i++) tone(440, 300, 0.15, i * 0.2, 'triangle'); }
-};
 function stopAmbient(immediate = false) {
   if (!ambientNode) return;
   const { n, g } = ambientNode;
@@ -185,9 +167,7 @@ function stopAmbient(immediate = false) {
 
 function ambience(name) {
   if (!$('ambient').checked || ambientName === name) return;
-  const next = recordedAmbiences.has(name)
-    ? playRecording(name, true)
-    : noise(4, 350, 0.18, true);
+  const next = playRecording(name, true);
   if (!next) return;
   stopAmbient();
   ambientNode = next;
@@ -211,7 +191,7 @@ const rules = [
   ['papel', /\b(?:virou a página|amassou o papel|papel farfalhou)\b/],
   ['folhas', /\b(?:as folhas (?:farfalharam|se agitaram)|folhas farfalhando)\b/],
   ['aplausos', /\b(?:aplaudiu|aplaudiram|bateu palmas|bateram palmas)\b/],
-  ['vento', /vento soprou|ventania/],
+  ['vento-rajada', /vento soprou|ventania/],
   ['cavalo', /galopou|galopando/],
   ['risada', /gargalhou|deu uma risada/]
 ];
@@ -369,11 +349,10 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
       const now = performance.now();
       if (!$('effects').checked) decisions.push(name + ': efeitos desativados.');
       else if (mode === 'rich' ? clauseCount >= 3 : count >= 1) decisions.push(name + ': limite de efeitos do modo.');
-      else if (mode === 'soft' && ['passos', 'risada', 'vento'].includes(name)) decisions.push(name + ': desativado no modo Suave.');
+      else if (mode === 'soft' && ['passos', 'risada', 'vento-rajada'].includes(name)) decisions.push(name + ': desativado no modo Suave.');
       else if (now - (last.get(name) ?? -Infinity) < (mode === 'rich' ? 1800 : 4500)) decisions.push(name + ': repetição recente.');
-      else if (Object.hasOwn(recordingLevels, name) && !playRecording(name)) decisions.push(name + ': gravação indisponível.');
+      else if (!playRecording(name)) decisions.push(name + ': gravação indisponível.');
       else {
-        if (!Object.hasOwn(recordingLevels, name)) sounds[name]();
         last.set(name, now);
         count++;
         clauseCount++;
@@ -519,7 +498,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.0\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.1\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -649,7 +628,7 @@ async function startReading(stage = '') {
     syncAmbientMix();
     last.clear();
     button.textContent = '■ Encerrar leitura';
-    $('status').textContent = recordings.size === Object.keys(recordingLevels).length
+    $('status').textContent = recordings.size === recordingNames.length
       ? 'Escutando…'
       : 'Escutando… Algumas gravações estão indisponíveis.';
   } catch {

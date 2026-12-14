@@ -1,13 +1,17 @@
 const CACHE_PREFIX = 'storysound-release-';
-const CACHE = CACHE_PREFIX + '070';
+const CACHE = CACHE_PREFIX + '071';
 const assets = [
-  './', 'index.html', 'app.js?v=070', 'reading-profiles.js?v=070', 'manifest.json', 'icon192.png', 'icon512.png',
-  'audio/latido.wav', 'audio/latido-2.wav', 'audio/uivo.wav', 'audio/batidas.wav',
-  'audio/batidas-2.wav', 'audio/passos.wav', 'audio/passos-2.wav', 'audio/porta.wav?v=041',
-  'audio/passaros.wav', 'audio/trovao.wav', 'audio/chuva.wav', 'audio/mar.wav', 'audio/creditos.html?v=050',
-  'book-catalog.js?v=070', 'book-catalog.json?v=050',
-  'audio/gato.wav', 'audio/agua.wav', 'audio/campainha.wav',
-  'audio/papel.wav', 'audio/folhas.wav', 'audio/aplausos.wav'
+  './', 'index.html', 'app.js?v=071', 'reading-profiles.js?v=071',
+  'manifest.json', 'icon192.png', 'icon512.png', 'book-catalog.js?v=071',
+  'book-catalog.json?v=050', 'audio/creditos.html?v=071',
+  'audio/agua.wav?v=071', 'audio/aplausos.wav?v=071', 'audio/batidas.wav?v=071',
+  'audio/batidas-2.wav?v=071', 'audio/campainha.wav?v=071', 'audio/cavalo.wav?v=071',
+  'audio/chuva.wav?v=071', 'audio/folhas.wav?v=071', 'audio/gato.wav?v=071',
+  'audio/latido.wav?v=071', 'audio/latido-2.wav?v=071', 'audio/mar.wav?v=071',
+  'audio/papel.wav?v=071', 'audio/passaros.wav?v=071', 'audio/passos.wav?v=071',
+  'audio/passos-2.wav?v=071', 'audio/porta.wav?v=071', 'audio/risada.wav?v=071',
+  'audio/sino.wav?v=071', 'audio/trovao.wav?v=071', 'audio/uivo.wav?v=071',
+  'audio/vento.wav?v=071', 'audio/vento-rajada.wav?v=071'
 ];
 
 self.addEventListener('install', event => {
