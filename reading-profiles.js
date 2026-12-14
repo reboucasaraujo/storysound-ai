@@ -21,7 +21,6 @@
       (scene.sounds === undefined ? Object.hasOwn(effects, scene.effect) :
         Array.isArray(scene.sounds) && scene.sounds.every(sound => Object.hasOwn(effects, sound))));
   let profiles = [];
-  let draft;
   let forced = '';
   let session;
   let reading = false;
@@ -50,128 +49,30 @@
   }
 
   function options() {
-    const fill = (select, first, value) => {
-      select.replaceChildren(new Option(first, ''));
-      for (const profile of profiles) select.add(new Option(label(profile), profile.id));
-      select.value = profiles.some(profile => profile.id === value) ? value : '';
-    };
-    fill($('profile-use'), 'Automático', forced);
-    fill($('profile-open'), 'Novo perfil', draft?.id || '');
-  }
+    const select = $('profile-use');
+    select.replaceChildren(new Option('Automático', ''));
+    for (const profile of profiles) select.add(new Option(label(profile), profile.id));
+    select.value = forced;
+    $('profile-choice').hidden = !profiles.length;
 
-  function showScenes() {
-    const list = $('profile-scenes');
-    list.replaceChildren();
-    draft.scenes.forEach((scene, index) => {
-      const item = document.createElement('li');
-      item.textContent = scene.anchor + ' → ' + (sceneSounds(scene).map(sound => effects[sound]).join(', ') || 'Sem som') + ' ';
-      for (const [caption, action] of [
-        ['Editar', () => {
-          $('profile-anchor').value = scene.anchor;
-          $('profile-variants').value = scene.variants.join('\n');
-          $('profile-effect').value = sceneSounds(scene)[0] || '';
-          $('profile-add').dataset.index = index;
-          $('profile-add').textContent = 'Atualizar cena';
-        }],
-        ['Remover', () => { draft.scenes.splice(index, 1); clearScene(); showScenes(); }]
-      ]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = caption;
-        button.onclick = action;
-        item.append(button);
-      }
-      list.append(item);
-    });
-  }
-
-  function clearScene() {
-    $('profile-anchor').value = '';
-    $('profile-variants').value = '';
-    $('profile-effect').value = '';
-    delete $('profile-add').dataset.index;
-    $('profile-add').textContent = 'Marcar cena';
-  }
-
-  function open(id) {
-    const saved = profiles.find(record => record.id === id);
-    draft = saved ? structuredClone(saved) : { id: crypto.randomUUID(), title:'', edition:'', text:'', scenes:[] };
-    $('profile-title').value = draft.title;
-    $('profile-edition').value = draft.edition;
-    $('profile-text').value = draft.text;
-    clearScene();
-    showScenes();
-    options();
-    $('profile-guide-edit').hidden = !saved?.scenes.length ||
-      saved.text !== saved.scenes.map(scene => scene.anchor).join('\n');
-  }
-
-  function currentDraft() {
-    return {
-      ...draft, title:$('profile-title').value.trim(), edition:$('profile-edition').value.trim(),
-      text:$('profile-text').value
-    };
-  }
-
-  function suggest(text) {
-    const sound = matching?.(text).find(effect => Object.hasOwn(effects, effect));
-    if (sound) $('profile-effect').value = sound;
-    return sound;
-  }
-
-  function stopDictation() {
-    if (recognizer) {
-      recognizer.stop();
-      $('profile-mic').disabled = true;
+    const books = $('profile-books');
+    books.replaceChildren();
+    if (!profiles.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'Nenhum livro cadastrado neste navegador.';
+      books.append(empty);
     }
+    for (const profile of profiles) {
+      const row = document.createElement('div');
+      row.append(control(label(profile), () => editProfile(profile), 'Editar ' + label(profile)));
+      books.append(row);
+    }
+    $('profile-export').disabled = !profiles.length;
   }
 
-  $('profile-open').onchange = event => {
-    const id = event.target.value;
-    if (recognizer) { options(); return; }
-    const old = profiles.find(profile => profile.id === draft.id);
-    const dirty = old ? JSON.stringify(old) !== JSON.stringify(currentDraft()) :
-      currentDraft().title || currentDraft().text || currentDraft().edition || draft.scenes.length;
-    if (!dirty || window.confirm('Descartar alterações sem salvar?')) open(id);
-    else options();
-  };
   $('profile-use').onchange = event => { forced = event.target.value; };
-  $('profile-use').disabled = false;
-  for (const [name, caption] of Object.entries(effects)) $('profile-effect').add(new Option(caption, name));
-  $('profile-effect').add(new Option('Sem som', 'silent'));
-  $('profile-anchor').onchange = event => suggest(event.target.value);
-  $('profile-from-text').onclick = () => {
-    const area = $('profile-text');
-    const selected = area.value.slice(area.selectionStart, area.selectionEnd).trim();
-    if (!selected) { status('Selecione algumas palavras da transcrição para marcar a cena.'); return; }
-    $('profile-anchor').value = selected;
-    suggest(selected);
-  };
-  $('profile-add').onclick = () => {
-    const anchor = $('profile-anchor').value.trim();
-    const effect = $('profile-effect').value;
-    if (!normalize(anchor) || (!Object.hasOwn(effects, effect) && effect !== 'silent')) {
-      status('Informe a frase de referência e escolha um som.');
-      return;
-    }
-    const variants = $('profile-variants').value.split('\n').map(line => line.trim()).filter(line => normalize(line));
-    const index = Number($('profile-add').dataset.index ?? draft.scenes.length);
-    const rest = draft.scenes[index] ? sceneSounds(draft.scenes[index]).slice(1) : [];
-    draft.scenes[index] = { anchor, sounds:effect === 'silent' ? [] : [...new Set([effect, ...rest])], variants };
-    clearScene();
-    showScenes();
-    status('Cena marcada. Salve o perfil para usar na leitura.');
-  };
-  $('profile-save').onclick = () => {
-    const profile = currentDraft();
-    if (!profile.title) { status('Informe o título antes de salvar.'); return; }
-    const next = [...profiles.filter(item => item.id !== profile.id), structuredClone(profile)];
-    if (save(next)) { options(); status('Perfil salvo neste navegador.'); }
-  };
   $('profile-export').onclick = () => {
-    const profile = currentDraft();
-    const items = valid(profile) ? [...profiles.filter(item => item.id !== profile.id), profile] : profiles;
-    const file = new Blob([JSON.stringify({ version:1, profiles:items }, null, 2)], { type:'application/json' });
+    const file = new Blob([JSON.stringify({ version:1, profiles }, null, 2)], { type:'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
     link.download = 'storysound-perfis.json';
@@ -227,7 +128,7 @@
     button.disabled = !canDictate || previewing || (Boolean(guidedSpeech) && !keepListening);
     button.textContent = guidedSpeech ? 'Pausar leitura' :
       guided.parts.length ? 'Retomar leitura' : 'Iniciar leitura';
-    $('guide-finish').hidden = !guided.parts.length;
+    $('guide-finish').hidden = !guided.parts.length && !profiles.some(profile => profile.id === guided.id);
     $('guide-finish').disabled = previewing || Boolean(guidedSpeech);
     $('guide-flush').hidden = !guidedSpeech || !keepListening;
     $('guide-discard').disabled = previewing || Boolean(guidedSpeech);
@@ -326,6 +227,9 @@
     $('guide-edition').value = guided.edition;
     $('guide-title').disabled = false;
     $('guide-edition').disabled = false;
+    $('guide-original').hidden = guided.sourceText === undefined;
+    $('guide-original-text').value = guided.sourceText ?? '';
+    $('guide-original').open = false;
     const pending = guided.parts.findIndex(part => !part.reviewed);
     showPart(pending >= 0 ? pending : guided.parts.length - 1);
     if (!canDictate) guideStatus('O ditado está indisponível neste navegador. Abra o app no Chrome do Android.');
@@ -337,23 +241,28 @@
     showGuide();
     $('guide-title').focus();
   };
-  $('profile-guide-edit').onclick = () => {
-    if (guided) { status('Conclua ou descarte o rascunho guiado aberto antes de revisar outro.'); return; }
-    const saved = profiles.find(profile => profile.id === draft.id);
-    if (!saved) return;
+  function editProfile(saved) {
+    if (guided) {
+      guideStatus('Conclua ou descarte o rascunho aberto antes de editar outro livro.');
+      return;
+    }
+    // Older profiles can have a full transcript independent of their short anchors.
+    const separateText = saved.text !== saved.scenes.map(scene => scene.anchor).join('\n');
     guided = {
       id:saved.id, title:saved.title, edition:saved.edition,
+      sourceText:separateText ? saved.text : undefined,
       parts:saved.scenes.map(scene => ({
         raw:scene.variants[0] || scene.anchor, text:scene.anchor, sounds:[...sceneSounds(scene)], reviewed:true,
-        variants:scene.variants.slice(1)
+        variants:scene.variants.slice(1), referenceOnly:separateText
       }))
     };
     saveGuide();
+    guideStatus('');
     showGuide();
-    showPart(0);
-    $('profile-review').open = false;
+    if (guided.parts.length) showPart(0);
+    $('profile-library').open = false;
     $('guide-title').focus();
-  };
+  }
 
   function closeGuide() {
     try { localStorage.removeItem(guideKey); } catch {}
@@ -370,6 +279,7 @@
   };
   $('guide-title').oninput = event => { guided.title = event.target.value; saveGuide(); };
   $('guide-edition').oninput = event => { guided.edition = event.target.value; saveGuide(); };
+  $('guide-original-text').oninput = event => { guided.sourceText = event.target.value; saveGuide(); };
   $('guide-position').onchange = event => showPart(Number(event.target.value));
   $('guide-library').ontoggle = () => { if (current >= 0 && $('guide-library').open) renderLibrary(); };
   $('guide-search').oninput = renderLibrary;
@@ -486,9 +396,10 @@
       guideStatus('Confirme ou marque Sem som nos trechos pendentes.');
       return;
     }
+    const appended = guided.parts.filter(part => !part.referenceOnly).map(part => part.text.trim()).join('\n');
     const profile = {
       id:guided.id, title:guided.title.trim(), edition:guided.edition.trim(),
-      text:guided.parts.map(part => part.text.trim()).join('\n'),
+      text:[guided.sourceText, appended].filter(Boolean).join('\n'),
       scenes:guided.parts.map(part => ({
         anchor:part.text.trim(), sounds:part.sounds,
         variants:[...new Set([
@@ -503,44 +414,9 @@
     }
     closeGuide();
     guideStatus('Livro salvo. As cenas estão prontas para a próxima leitura.');
-    open(profile.id);
+    options();
   };
   if (guided) showGuide();
-
-  $('profile-mic').disabled = typeof Engine !== 'function';
-  $('profile-mic').onclick = () => {
-    if (guidedSpeech || previewing) { status('Pause a leitura guiada antes de ditar aqui.'); return; }
-    if (recognizer) { stopDictation(); return; }
-    if (reading) { status('Encerre a leitura antes de começar o ditado.'); return; }
-    const speech = new Engine();
-    recognizer = speech;
-    speech.lang = 'pt-BR';
-    speech.continuous = true;
-    speech.onresult = event => {
-      if (recognizer !== speech) return;
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (!event.results[i].isFinal) continue;
-        const text = event.results[i][0].transcript.trim();
-        if (!text) continue;
-        const area = $('profile-text');
-        area.value += (area.value ? '\n' : '') + text;
-        if (!$('profile-anchor').value) {
-          $('profile-anchor').value = text;
-          const sound = suggest(text);
-          if (sound) status('Sugestão de som: ' + effects[sound] + '.');
-          else $('profile-anchor').value = '';
-        }
-      }
-    };
-    speech.onerror = event => status('Ditado interrompido: ' + event.error + '.');
-    speech.onend = () => {
-      recognizer = null;
-      $('profile-mic').disabled = false;
-      $('profile-mic').textContent = 'Ditar texto';
-    };
-    try { speech.start(); $('profile-mic').textContent = 'Encerrar ditado'; }
-    catch { speech.onend(); status('Não foi possível iniciar o ditado.'); }
-  };
 
   function reset() {
     const chosen = profiles.find(profile => profile.id === forced);
@@ -601,5 +477,5 @@
     setSuggestions:fn => { matching = fn; },
     setPreview:fn => { preview = fn; }
   };
-  open('');
+  options();
 })();
