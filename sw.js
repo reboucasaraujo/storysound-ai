@@ -1,9 +1,9 @@
 const CACHE_PREFIX = 'storysound-release-';
-const CACHE = CACHE_PREFIX + '0711';
+const CACHE = CACHE_PREFIX + '0712';
 const assets = [
-  './', 'index.html', 'app.js?v=0711', 'reading-profiles.js?v=075',
+  './', 'index.html', 'app.js?v=0712', 'reading-profiles.js?v=075',
   'manifest.json', 'icon192.png', 'icon512.png', 'book-catalog.js?v=075',
-  'book-catalog.json?v=050', 'audio/creditos.html?v=0711', 'sound-library.js?v=0711',
+  'book-catalog.json?v=050', 'audio/creditos.html?v=0712', 'sound-library.js?v=0712',
   'audio/agua.wav?v=071', 'audio/aplausos.wav?v=071', 'audio/batidas.wav?v=071',
   'audio/batidas-2.wav?v=071', 'audio/campainha.wav?v=071', 'audio/cavalo.wav?v=071',
   'audio/chuva.wav?v=071', 'audio/folhas.wav?v=071', 'audio/gato.wav?v=071',
@@ -42,7 +42,7 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       const response = await fetch(request);
       const relative = request.url.slice(self.registration.scope.length);
-      if (response.ok && (/^audio\/[a-z0-9-]+\.wav\?v=(?:075|0711)$/.test(relative) || relative === 'audio/sopro.wav?v=0710')) {
+      if (response.ok && (/^audio\/[a-z0-9-]+\.wav\?v=(?:075|0711|0712)$/.test(relative) || relative === 'audio/sopro.wav?v=0710')) {
         await cache.put(request, response.clone()).catch(() => {});
       }
       return response;

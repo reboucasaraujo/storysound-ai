@@ -192,7 +192,7 @@ window.StorySoundExpanded = {
   "garrafa-gas": {
     "label": "Abrir garrafa com gás",
     "category": "Casa e escola",
-    "pattern": "(?:abriu|abre|abrindo) (?:a|uma) garrafa (?:da [aá]gua com g[aá]s|de [aá]gua com g[aá]s|de refrigerante)|saiu o g[aá]s"
+    "pattern": "(?:abriu|abre|abrindo|destampou) (?:a |uma |o )?(?:(?:garrafa (?:da? |de )?)?(?:[aá]gua com g[aá]s|refrigerante)|garrafa com g[aá]s)|(?:sai|saiu|saindo) o g[aá]s|g[aá]s (?:escapou|escapando)"
   },
   "gelo-copo": {
     "label": "Gelo caindo no copo",

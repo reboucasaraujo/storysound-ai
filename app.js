@@ -89,7 +89,7 @@ const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const revision = name === 'sopro' ? '0710' : (['arranhar','fogos','garrafa-gas','gelo-copo','mastigar-gelo'].includes(name) ? '0711' : (Object.hasOwn(expandedSounds, name) ? '075' : '071'));
+  const revision = name === 'garrafa-gas' ? '0712' : (name === 'sopro' ? '0710' : (['arranhar','fogos','gelo-copo','mastigar-gelo'].includes(name) ? '0711' : (Object.hasOwn(expandedSounds, name) ? '075' : '071')));
   const file = `${name}.wav?v=${revision}`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
@@ -279,7 +279,8 @@ const earlyRules = [
   ['sopro', /\blobo (?:soprou|assoprou|soprava|assoprava)\b/],
   ['queda', /\bcasa (?:caiu|desabou)\b/],
   ['arranhar', /\barranhou (?:o telhado|a porta|a parede)\b/],
-  ['fogos', /\b(?:soltaram|soltando|soltou) fogos\b/]
+  ['fogos', /\b(?:soltaram|soltando|soltou) fogos\b/],
+  ...expandedRules.filter(([name]) => name === 'garrafa-gas')
 ];
 const profiles = window.StorySoundProfiles;
 const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b|\baí(?=\s|$)|\bentão\b|\be (?=(?:o lobo|os porquinhos|o porquinho|a casa|ele|ela)\b)/;
@@ -714,7 +715,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.11\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.12\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
