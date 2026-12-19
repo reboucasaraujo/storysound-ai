@@ -179,15 +179,40 @@ window.StorySoundExpanded = {
     "category": "Natureza",
     "pattern": "(?:pisou|pisaram|caminhou|passos) na neve"
   },
+  "arranhar": {
+    "label": "Garras arranhando madeira",
+    "category": "Casa e escola",
+    "pattern": "(?:arranhou|arranhando|arranhava) (?:o telhado|a porta|a madeira|a parede|a casa)"
+  },
+  "fogos": {
+    "label": "Fogos de artifício",
+    "category": "Pessoas e brincadeiras",
+    "pattern": "(?:soltaram|soltando|soltou) fogos|fogos de artif[ií]cio (?:estouraram|explodiram)"
+  },
+  "garrafa-gas": {
+    "label": "Abrir garrafa com gás",
+    "category": "Casa e escola",
+    "pattern": "(?:abriu|abre|abrindo) (?:a|uma) garrafa (?:da [aá]gua com g[aá]s|de [aá]gua com g[aá]s|de refrigerante)|saiu o g[aá]s"
+  },
+  "gelo-copo": {
+    "label": "Gelo caindo no copo",
+    "category": "Casa e escola",
+    "pattern": "(?:gelo|pedrinhas de gelo|cubos de gelo) (?:caindo|ca[ií]ram|caiu) no copo|(?:botou|colocou) (?:o )?gelo no copo"
+  },
+  "mastigar-gelo": {
+    "label": "Mastigar gelo",
+    "category": "Pessoas e brincadeiras",
+    "pattern": "(?:mastiga|mastigou|mordeu|mordendo) (?:o )?gelo"
+  },
   "queda": {
     "label": "Tombo",
     "category": "Pessoas e brincadeiras",
-    "pattern": "(?:levou um tombo|caiu no ch[aã]o|caiu no tapete)"
+    "pattern": "(?:levou um tombo|caiu no ch[aã]o|caiu no tapete|casa (?:caiu|desabou))"
   },
   "sopro": {
     "label": "Sopro forte",
     "category": "Pessoas e brincadeiras",
-    "pattern": "(?:soprou forte|lobo soprou|soprou as velas)"
+    "pattern": "(?:soprou forte|lobo (?:soprou|assoprou|soprava|assoprava)|assoprou|soprou as velas)"
   },
   "bola": {
     "label": "Bola quicando",

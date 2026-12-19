@@ -89,7 +89,7 @@ const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const revision = name === 'sopro' ? '0710' : (Object.hasOwn(expandedSounds, name) ? '075' : '071');
+  const revision = name === 'sopro' ? '0710' : (['arranhar','fogos','garrafa-gas','gelo-copo','mastigar-gelo'].includes(name) ? '0711' : (Object.hasOwn(expandedSounds, name) ? '075' : '071'));
   const file = `${name}.wav?v=${revision}`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
@@ -199,15 +199,15 @@ function ambience(name) {
 
 const rules = [
   ['latido', /\b(latiu|latiram|latia|latiam|latindo|latidos?|começ(?:ou|aram) a latir)\b/],
-  ['uivo', /\b(uivou|uivaram|uivava|uivavam|uivando|uivos?|começ(?:ou|aram) a uivar)\b/],
+  ['uivo', /\b(uivou|uivaram|uivava|uivavam|uivando|uiva|uivam|uivos?|começ(?:ou|aram) a uivar)\b/],
   ['passaros', /\b(cantaram|piaram|piou|chilrearam)\b|\b(?:pássaros?|passarinhos?)\s+(?:estavam? )?cant(?:ava|avam|ando)\b/],
-  ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à) porta\b|\bbatidas? (?:na|à) porta\b/],
-  ['trovao', /\b(?:trovejou|trovejava|trov[aã]o|trovões)\b/],
-  ['porta', /\bporta (?:rangeu|rangel|rangia|se abriu|abriu)\b/],
+  ['batidas', /\b(?:bateu|bateram|batia|batiam) (?:na|à|a) porta\b|\bbatidas? (?:na|à) porta\b|\blobo (?:foi l[aá] e )?bateu de novo\b/],
+  ['trovao', /\b(?:trovejou|trovejava|caiu (?:um|o) trov[aã]o|cai o trov[aã]o|ouviu (?:um|o) trov[aã]o)\b/],
+  ['porta', /\b(?:porta (?:rangeu|rangel|rangia|se abriu|abriu|abre)|(?:abriu|abriram) a porta)\b/],
   ['gato', /\b(?:miou|miaram|miava|miando)\b/],
   ['sino', /sino (tocou|soou)|badaladas/],
-  ['passos', /\b(passos|caminhou|caminhavam?|correu|andou pela floresta)\b/],
-  ['agua', /\b(?:mergulhou|resping(?:ou|aram)|espirrou água|respingo de água|caiu na água)\b/],
+  ['passos', /\b(passos|caminhou|caminhavam?|correu|saiu correndo|saindo correndo|veio andando|andou pela floresta)\b/],
+  ['agua', /\b(?:mergulhou|resping(?:ou|aram)|espirrou água|respingo de água|caiu (?:de bumbum )?na [aá]gua)\b/],
   ['campainha', /\b(?:a campainha (?:tocou|soou)|tocou a campainha)\b/],
   ['papel', /\b(?:virou a página|amassou o papel|papel farfalhou)\b/],
   ['folhas', /\b(?:as folhas (?:farfalharam|se agitaram)|folhas farfalhando)\b/],
@@ -218,7 +218,7 @@ const rules = [
 ];
 
 const ambientStartRules = [
-  ['chuva', /chuva começou|começou a chover|chovia|chuva caía|estava chovendo/],
+  ['chuva', /chuva começou|começou a chover|chovia|chuva (?:caía|t[aá] caindo|est[aá] caindo)|estava chovendo/],
   ['mar', /ondas do mar|à beira do mar/],
   ['vento', /vento soprava/]
 ];
@@ -261,8 +261,9 @@ function effectPosition(name, rule, clause) {
   // Keep the ambiguous “e vou” fallback at the end of a finalized clause.
   const alias = /\blobos?\s+e vou\s*$|\blobos?\s+e voo\b/.exec(clause);
   if (alias) return alias.index;
+  if (/\blobos?\s+o ivo\s+(?:de t[aã]o|de raiva|de medo)/.test(clause)) return clause.indexOf('o ivo');
   const wolf = /\blobos?\b/.exec(clause);
-  const misheard = /\b(?:uvou|ivou|i vou|u vou)\b/.exec(clause);
+  const misheard = /\b(?:uvou|ivou|ivando|i vou|u vou)\b/.exec(clause);
   return wolf && misheard ? misheard.index : -1;
 }
 
@@ -270,13 +271,18 @@ const earlyRules = [
   ['passos', /\b(?:(?:caminhou|caminhavam?|andou) (?:pel[ao]|n[ao]) (?:floresta|bosque|trilha|jardim|corredor))\b/],
   ['passaros', /\b(?:pássaros?|passarinhos?) (?:cantaram|cantou|piaram|piou|chilrearam|estavam cantando)\b/],
   ['trovao', /\btrovejou\b/],
-  ['porta', /\bporta (?:rangeu|rangel|rangia)\b/],
-  ['batidas', /\b(?:bateu|bateram) (?:na|à) porta\b/],
+  ['porta', /\b(?:porta (?:rangeu|rangel|rangia|abriu|abre)|(?:abriu|abriram) a porta)\b/],
+  ['batidas', /\b(?:bateu|bateram) (?:na|à|a) porta\b|\blobo (?:foi l[aá] e )?bateu de novo\b/],
   ['latido', /\b(?:cachorr[oa]s?|cã(?:o|es)) (?:latiu|latiram|latia|latiam)\b/],
-  ['uivo', /\blobos? (?:uivou|uivaram|uivava|uivavam)\b/]
+  ['uivo', /\b(?:uivou|uivaram|uivava|uivavam|uivando|uiva|uivam)\b|\blobos? (?:ivou|uvou|ivando)\b/],
+  ['passos', /\b(?:saiu correndo|saindo correndo|veio andando|ouviu os passos)\b/],
+  ['sopro', /\blobo (?:soprou|assoprou|soprava|assoprava)\b/],
+  ['queda', /\bcasa (?:caiu|desabou)\b/],
+  ['arranhar', /\barranhou (?:o telhado|a porta|a parede)\b/],
+  ['fogos', /\b(?:soltaram|soltando|soltou) fogos\b/]
 ];
 const profiles = window.StorySoundProfiles;
-const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b/;
+const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b|\baí(?=\s|$)|\bentão\b|\be (?=(?:o lobo|os porquinhos|o porquinho|a casa|ele|ela)\b)/;
 const suggestionHints = [
   [/\bporta[ s]?\b/, ['porta', 'batidas', 'campainha']],
   [/\b(?:lobo|lobos)\b/, ['uivo']],
@@ -426,6 +432,7 @@ function earlyCandidates(text) {
       .filter(([, match]) => match)
       .sort((a, b) => a[1].index - b[1].index);
     for (const [name] of matches) names.add(name);
+    if (ambientStartRules[0][1].test(clause) && !ambientEndRules.chuva.test(clause)) names.add('chuva');
   }
   return names;
 }
@@ -448,16 +455,25 @@ function trackPartialResult(index, text) {
 
   const flush = () => {
     state.timer = null;
-    if (!active || $('intensity').value !== 'rich' || !$('effects').checked) return;
+    if (!active) return;
     const now = performance.now();
     let batchCount = 0;
     for (const [name, since] of state.since) {
       if (now - since < earlyConfirmationMs) continue;
       state.since.delete(name);
-      if (batchCount >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
+      if (name === 'chuva') {
+        if (captureStage !== 'dry' && $('ambient').checked && ambience(name)) {
+          state.played.add(name);
+          log('Ambiente antecipado: chuva');
+        }
+        continue;
+      }
+      if ($('intensity').value !== 'rich' || !$('effects').checked ||
+          batchCount >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
       if (!playRecording(name)) continue;
       last.set(name, now);
       state.played.add(name);
+      log('Efeito antecipado: ' + name);
       batchCount++;
     }
     schedule();
@@ -480,7 +496,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
   }
   const mode = $('intensity').value;
   let count = 0;
-  const decisions = [...earlyPlayed].map(name => 'Efeito antecipado: ' + name);
+  const decisions = [...earlyPlayed].map(name => (name === 'chuva' ? 'Ambiente antecipado: ' : 'Efeito antecipado: ') + name);
 
   for (const clause of text.toLowerCase().split(clauseSeparator)) {
     let clauseCount = 0;
@@ -508,10 +524,9 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
     if (ending) {
       stopAmbient();
       decisions.push('Fim da ambientação.');
-      continue;
     }
 
-    if (environment) {
+    if (environment && !ending && !earlyPlayed.has(environment)) {
       if (!$('ambient').checked || captureStage === 'dry') decisions.push(environment + ': ambientação desativada.');
       else if (ambientName === environment) decisions.push(environment + ': já está tocando.');
       else if (ambience(environment)) decisions.push('Ambiente: ' + environment + '.');
@@ -699,7 +714,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.10\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.11\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -795,7 +810,7 @@ async function startReading(stage = '') {
         } else {
           $('transcript').textContent = text;
           warmExpandedRecordings(text);
-          if ($('intensity').value === 'rich' && (captureStage || !profiles?.hasProfiles())) trackPartialResult(i, text);
+          if (captureStage || !profiles?.hasProfiles()) trackPartialResult(i, text);
         }
       }
     };
@@ -815,6 +830,7 @@ async function startReading(stage = '') {
     session.start();
     rec = session;
     active = true;
+    for (const name of ['sopro','queda','arranhar','fogos','gelo-copo','garrafa-gas']) loadExpandedRecording(name);
     profiles?.reset();
     profiles?.setReading(true);
     captureStage = stage;
