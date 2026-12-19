@@ -89,7 +89,7 @@ const playingEffects = new Set();
 let audioPreparation;
 
 async function downloadRecording(name) {
-  const revision = name === 'garrafa-gas' ? '0712' : (name === 'sopro' ? '0710' : (['arranhar','fogos','gelo-copo','mastigar-gelo'].includes(name) ? '0711' : (Object.hasOwn(expandedSounds, name) ? '075' : '071')));
+  const revision = ['frio','galho-quebrando','fantasma','medo'].includes(name) ? '0713' : name === 'garrafa-gas' ? '0712' : (name === 'sopro' ? '0710' : (['arranhar','fogos','gelo-copo','mastigar-gelo'].includes(name) ? '0711' : (Object.hasOwn(expandedSounds, name) ? '075' : '071')));
   const file = `${name}.wav?v=${revision}`;
   const response = await fetch(`audio/${file}`, { signal: AbortSignal.timeout(3200) });
   if (!response.ok) throw new Error('Arquivo de áudio indisponível');
@@ -136,7 +136,7 @@ async function prepareAudio(name) {
   await Promise.all([resumed, audioPreparation]);
 }
 
-function playRecording(name, loop = false, background = loop) {
+function playRecording(name, loop = false, background = loop, delay = 0) {
   const alternate = alternateRecordings[name];
   const preferred = lastRecording.get(name) === name && alternate ? alternate : name;
   const fallback = preferred === name ? alternate : name;
@@ -146,7 +146,7 @@ function playRecording(name, loop = false, background = loop) {
 
   const n = ctx.createBufferSource();
   const g = ctx.createGain();
-  const start = ctx.currentTime;
+  const start = ctx.currentTime + delay;
   n.buffer = buffer;
   n.loop = loop;
   g.gain.setValueAtTime(loop ? 0 : 1, start);
@@ -162,6 +162,25 @@ function playRecording(name, loop = false, background = loop) {
   n.start(start);
   lastRecording.set(name, selected);
   return { n, g };
+}
+
+function playNarrationRecording(name) {
+  if (name !== 'queda') return playRecording(name);
+  const branchAt = last.get('galho-quebrando') ?? -Infinity;
+  const playFall = () => {
+    const gap = Math.max(0, 600 - (performance.now() - (last.get('galho-quebrando') ?? -Infinity)));
+    return playRecording(name, false, false, gap / 1000);
+  };
+  const loadingBranch = pendingRecordings.get('galho-quebrando');
+  if (loadingBranch && performance.now() - branchAt < 2000 && recordings.has(name)) {
+    const epoch = playbackEpoch;
+    const session = rec;
+    loadingBranch.then(() => {
+      if (epoch === playbackEpoch && session === rec && $('effects').checked) playFall();
+    });
+    return true;
+  }
+  return playFall();
 }
 
 function stopRecordedEffects() {
@@ -277,10 +296,10 @@ const earlyRules = [
   ['uivo', /\b(?:uivou|uivaram|uivava|uivavam|uivando|uiva|uivam)\b|\blobos? (?:ivou|uvou|ivando)\b/],
   ['passos', /\b(?:saiu correndo|saindo correndo|veio andando|ouviu os passos)\b/],
   ['sopro', /\blobo (?:soprou|assoprou|soprava|assoprava)\b/],
-  ['queda', /\bcasa (?:caiu|desabou)\b/],
+  ['queda', /\b(?:casa (?:caiu|desabou)|panda (?:caiu|despencou|tombou)|caiu da [aá]rvore|caiu no ch[aã]o)\b/],
   ['arranhar', /\barranhou (?:o telhado|a porta|a parede)\b/],
   ['fogos', /\b(?:soltaram|soltando|soltou) fogos\b/],
-  ...expandedRules.filter(([name]) => name === 'garrafa-gas')
+  ...expandedRules.filter(([name]) => ['garrafa-gas','frio','galho-quebrando','fantasma','medo'].includes(name))
 ];
 const profiles = window.StorySoundProfiles;
 const clauseSeparator = /[.!?;,]+|\bmas\b|\bde repente\b|\baí(?=\s|$)|\bentão\b|\be (?=(?:o lobo|os porquinhos|o porquinho|a casa|ele|ela)\b)/;
@@ -471,7 +490,7 @@ function trackPartialResult(index, text) {
       }
       if ($('intensity').value !== 'rich' || !$('effects').checked ||
           batchCount >= 3 || now - (last.get(name) ?? -Infinity) < 1800) continue;
-      if (!playRecording(name)) continue;
+      if (!playNarrationRecording(name)) continue;
       last.set(name, now);
       state.played.add(name);
       log('Efeito antecipado: ' + name);
@@ -554,7 +573,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
         decisions.push(name + ': preparando gravação.');
         loadExpandedRecording(name).then(loaded => {
           if (epoch !== playbackEpoch || session !== rec || !$('effects').checked) return;
-          if (loaded && playRecording(name)) {
+          if (loaded && playNarrationRecording(name)) {
             last.set(name, performance.now());
             const timing = receivedAt === undefined ? '' :
               ' · transcrição → agendamento: ' + Math.round(performance.now() - receivedAt) + ' ms';
@@ -565,7 +584,7 @@ function process(text, receivedAt, earlyPlayed = new Set()) {
           }
         });
       }
-      else if (!playRecording(name)) decisions.push(name + ': gravação indisponível.');
+      else if (!playNarrationRecording(name)) decisions.push(name + ': gravação indisponível.');
       else {
         last.set(name, now);
         count++;
@@ -715,7 +734,7 @@ $('copy-log').onclick = async () => {
     status.textContent = 'Ainda não há diagnóstico para copiar.';
     return;
   }
-  const report = 'StorySound AI v0.7.12\n' + history.trimEnd();
+  const report = 'StorySound AI v0.7.13\n' + history.trimEnd();
   try {
     await navigator.clipboard.writeText(report);
     status.textContent = 'Diagnóstico copiado.';
@@ -831,7 +850,7 @@ async function startReading(stage = '') {
     session.start();
     rec = session;
     active = true;
-    for (const name of ['sopro','queda','arranhar','fogos','gelo-copo','garrafa-gas']) loadExpandedRecording(name);
+    for (const name of ['sopro','queda','arranhar','fogos','gelo-copo','garrafa-gas','frio','galho-quebrando','fantasma','medo']) loadExpandedRecording(name);
     profiles?.reset();
     profiles?.setReading(true);
     captureStage = stage;

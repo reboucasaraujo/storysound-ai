@@ -204,10 +204,30 @@ window.StorySoundExpanded = {
     "category": "Pessoas e brincadeiras",
     "pattern": "(?:mastiga|mastigou|mordeu|mordendo) (?:o )?gelo"
   },
+  "frio": {
+    "label": "Tremendo de frio",
+    "category": "Pessoas e brincadeiras",
+    "pattern": "(?:com (?:muito )?frio|que frio|sentiu frio|sentia frio|trem(?:eu|ia|endo) de frio|batendo os dentes|b+r{2,})"
+  },
+  "galho-quebrando": {
+    "label": "Galho quebrando",
+    "category": "Natureza",
+    "pattern": "(?:galho (?:da [aá]rvore )?(?:quebrou|se quebrou|se partiu|partiu|estalou|arrebentou|rachou)|quebrou (?:o|um) galho|galho quebrando)"
+  },
+  "fantasma": {
+    "label": "Voz de fantasma",
+    "category": "Pessoas e brincadeiras",
+    "pattern": "fantasmas?"
+  },
+  "medo": {
+    "label": "Gemido de medo",
+    "category": "Pessoas e brincadeiras",
+    "pattern": "(?:com (?:muito )?medo|que medo|sentiu medo|tenho medo|tinha medo|ficou assustad[oa]|estava assustad[oa]|muito assustad[oa]|se assustou|trem(?:eu|ia|endo) de medo)"
+  },
   "queda": {
     "label": "Tombo",
     "category": "Pessoas e brincadeiras",
-    "pattern": "(?:levou um tombo|caiu no ch[aã]o|caiu no tapete|casa (?:caiu|desabou))"
+    "pattern": "(?:levou um tombo|caiu no ch[aã]o|caiu no tapete|casa (?:caiu|desabou)|panda (?:caiu|despencou|tombou)|caiu da [aá]rvore|despencou da [aá]rvore)"
   },
   "sopro": {
     "label": "Sopro forte",

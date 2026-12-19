@@ -15,7 +15,7 @@
   const storageKey = 'storysound.book';
   const engineSound = {
     aves: 'passaros', ondas: 'mar', batida: 'batidas', madeira: 'porta',
-    respingo: 'agua', cavalos: 'cavalo'
+    respingo: 'agua', cavalos: 'cavalo', grito_fantasma: 'fantasma'
   };
   const playable = new Set([
     'latido', 'uivo', 'batidas', 'passos', 'porta', 'passaros', 'trovao', 'chuva',
@@ -160,7 +160,7 @@
     }
   };
 
-  fetch(new URL('./book-catalog.json?v=050', document.currentScript.src)).then(response => {
+  fetch(new URL('./book-catalog.json?v=0713', document.currentScript.src)).then(response => {
     if (!response.ok) throw new Error();
     return response.json();
   }).then(data => {
